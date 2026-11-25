@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "snow-melt-static"
+version = "0.1.0"
+description = "Static geospatial data ingestion pipeline for the Mt. Hood snow coverage MVP"
+requires-python = ">=3.12"
+dependencies = [
+  "certifi>=2026.4.22",
+  "click>=8.1.8",
+  "pydantic>=2.10.4",
+  "pyproj>=3.7.0",
+  "rasterio>=1.4.3",
+  "shapely>=2.0.6",
+  "fiona>=1.10.1"
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.4",
+  "ruff>=0.8.4"
+]
+
+[project.scripts]
+snow-melt-static = "snow_melt_static.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/snow_melt_static"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

@@ -1,0 +1,13 @@
+{
+  "id": "mt_hood",
+  "name": "Mt. Hood pilot area",
+  "bounds": [-122.45, 45.18, -121.25, 45.82],
+  "bounds_crs": "EPSG:4326",
+  "model_crs": "EPSG:32610",
+  "grid_resolution_m": 30,
+  "sources": {
+    "dem": "usgs_3dep_1_arcsec",
+    "canopy": "nlcd_tree_canopy_cover_conus",
+    "transport": "geofabrik_oregon_osm"
+  }
+}

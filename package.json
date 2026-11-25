@@ -1,0 +1,23 @@
+{
+  "name": "snow-melt",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "dev": "concurrently -n web,api -c cyan,green \"pnpm dev:web\" \"pnpm dev:api\"",
+    "dev:web": "pnpm --filter @snow-melt/web dev",
+    "dev:api": "cd apps/api && .venv/bin/python -m uvicorn snow_melt_api.main:app --reload --host 127.0.0.1 --port 8000",
+    "data:static": "cd apps/pipeline && .venv/bin/snow-melt-static ingest --region mt_hood",
+    "data:terrain": "cd apps/pipeline && .venv/bin/snow-melt-static derive-terrain --region mt_hood",
+    "data:snow": "cd apps/pipeline && .venv/bin/snow-melt-static run-snow --region mt_hood",
+    "data:validate": "cd apps/pipeline && .venv/bin/snow-melt-static validate --region mt_hood",
+    "test:pipeline": "cd apps/pipeline && .venv/bin/python -m pytest",
+    "test": "pnpm --filter @snow-melt/web test -- --run && cd apps/api && .venv/bin/python -m pytest && cd ../pipeline && .venv/bin/python -m pytest",
+    "lint": "pnpm --filter @snow-melt/web lint && cd apps/api && .venv/bin/python -m ruff check . && cd ../pipeline && .venv/bin/python -m ruff check .",
+    "format": "prettier --write . && cd apps/api && .venv/bin/python -m ruff format . && cd ../pipeline && .venv/bin/python -m ruff format ."
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.4.2"
+  }
+}

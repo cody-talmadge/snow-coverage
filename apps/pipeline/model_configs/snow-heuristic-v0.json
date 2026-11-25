@@ -1,0 +1,14 @@
+{
+  "model_version": "snow-heuristic-v0",
+  "binary_threshold": 0.5,
+  "baseline_probability": {
+    "depth_ramp_cm": [0, 30],
+    "swe_ramp_cm": [0, 8],
+    "combination": "max(depth_probability, swe_probability)"
+  },
+  "baseline_depth": "max(SNODAS snow depth cm, SNODAS SWE cm * 5)",
+  "terrain_adjustments": {
+    "solar_max_reduction": 0.45,
+    "canopy_marginal_max_reduction": 0.12
+  }
+}

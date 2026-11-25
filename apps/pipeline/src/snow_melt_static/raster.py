@@ -1,0 +1,155 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import rasterio
+from rasterio.enums import Resampling
+from rasterio.merge import merge
+from rasterio.transform import from_bounds
+from rasterio.vrt import WarpedVRT
+from rasterio.warp import reproject
+
+from snow_melt_static.regions import RegionConfig
+
+
+NODATA_FLOAT = -9999.0
+NODATA_BYTE = 255
+
+
+def output_shape(region: RegionConfig) -> tuple[int, int]:
+    minx, miny, maxx, maxy = region.model_bounds()
+    width = round((maxx - minx) / region.grid_resolution_m)
+    height = round((maxy - miny) / region.grid_resolution_m)
+    return max(height, 1), max(width, 1)
+
+
+def output_transform(region: RegionConfig):
+    minx, miny, maxx, maxy = region.model_bounds()
+    height, width = output_shape(region)
+    return from_bounds(minx, miny, maxx, maxy, width, height)
+
+
+def clip_reproject_raster(
+    source_path: Path,
+    output_path: Path,
+    region: RegionConfig,
+    *,
+    dtype: str,
+    nodata: float | int,
+    resampling: Resampling,
+) -> Path:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    height, width = output_shape(region)
+    transform = output_transform(region)
+
+    with rasterio.open(source_path) as source:
+        profile = source.profile.copy()
+        profile.update(
+            driver="GTiff",
+            crs=region.model_crs,
+            transform=transform,
+            width=width,
+            height=height,
+            count=1,
+            dtype=dtype,
+            nodata=nodata,
+            compress="deflate",
+        )
+        with rasterio.open(output_path, "w", **profile) as dest:
+            reproject(
+                source=rasterio.band(source, 1),
+                destination=rasterio.band(dest, 1),
+                src_transform=source.transform,
+                src_crs=source.crs,
+                src_nodata=source.nodata,
+                dst_transform=transform,
+                dst_crs=region.model_crs,
+                dst_nodata=nodata,
+                resampling=resampling,
+            )
+    return output_path
+
+
+def clip_dem(source_path: Path, output_path: Path, region: RegionConfig) -> Path:
+    return clip_reproject_raster(
+        source_path,
+        output_path,
+        region,
+        dtype="float32",
+        nodata=NODATA_FLOAT,
+        resampling=Resampling.bilinear,
+    )
+
+
+def mosaic_rasters(source_paths: list[Path], output_path: Path) -> Path:
+    if len(source_paths) == 1:
+        return source_paths[0]
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    datasets = [rasterio.open(path) for path in source_paths]
+    try:
+        data, transform = merge(datasets)
+        profile = datasets[0].profile.copy()
+        profile.update(
+            driver="GTiff",
+            height=data.shape[1],
+            width=data.shape[2],
+            transform=transform,
+            count=data.shape[0],
+            compress="deflate",
+        )
+        with rasterio.open(output_path, "w", **profile) as dest:
+            dest.write(data)
+    finally:
+        for dataset in datasets:
+            dataset.close()
+    return output_path
+
+
+def clip_canopy(source_path: Path, output_path: Path, region: RegionConfig) -> Path:
+    output = clip_reproject_raster(
+        source_path,
+        output_path,
+        region,
+        dtype="uint8",
+        nodata=NODATA_BYTE,
+        resampling=Resampling.nearest,
+    )
+    with rasterio.open(output, "r+") as dataset:
+        data = dataset.read(1)
+        data = np.where(data > 100, NODATA_BYTE, data).astype("uint8")
+        dataset.write(data, 1)
+    return output
+
+
+def raster_grid_signature(path: Path) -> dict[str, object]:
+    with rasterio.open(path) as dataset:
+        return {
+            "crs": dataset.crs.to_string() if dataset.crs else None,
+            "transform": tuple(round(value, 8) for value in dataset.transform),
+            "width": dataset.width,
+            "height": dataset.height,
+            "nodata": dataset.nodata,
+            "bounds": tuple(round(value, 3) for value in dataset.bounds),
+        }
+
+
+def raster_value_range(path: Path) -> tuple[float, float]:
+    with rasterio.open(path) as dataset:
+        data = dataset.read(1, masked=True)
+        if data.count() == 0:
+            return float("nan"), float("nan")
+        return float(data.min()), float(data.max())
+
+
+def read_with_model_grid(source_path: Path, region: RegionConfig):
+    with rasterio.open(source_path) as source:
+        with WarpedVRT(
+            source,
+            crs=region.model_crs,
+            transform=output_transform(region),
+            width=output_shape(region)[1],
+            height=output_shape(region)[0],
+        ) as vrt:
+            return vrt.read(1, masked=True)
