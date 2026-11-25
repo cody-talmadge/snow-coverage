@@ -4,6 +4,7 @@ import shutil
 import ssl
 from collections.abc import Iterable
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -24,11 +25,14 @@ def download_to_cache(source: StaticSource, filename: str | None = None, refresh
 
 def _download(url: str, target: Path) -> None:
     context = ssl.create_default_context(cafile=certifi.where())
-    if "data.fs.usda.gov" in url:
-        context = ssl._create_unverified_context()
-    with urlopen(url, timeout=60, context=context) as response:
-        with target.open("wb") as handle:
-            shutil.copyfileobj(response, handle)
+    try:
+        with urlopen(url, timeout=60, context=context) as response:
+            with target.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+    except URLError as exc:
+        if isinstance(exc.reason, ssl.SSLCertVerificationError):
+            raise RuntimeError(f"TLS certificate verification failed for {url}: {exc.reason}") from exc
+        raise
 
 
 def extract_first_matching(
