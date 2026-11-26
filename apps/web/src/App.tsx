@@ -115,6 +115,9 @@ export function App() {
           <span>0</span>
           <span>250+ in</span>
         </div>
+        <p className="mt-3 border-t border-stone-200 pt-2 text-xs leading-relaxed text-moraine">
+          Snow values are estimates. They are not safety, avalanche, road, or route guidance.
+        </p>
         {inspect ? (
           <div data-testid="inspect-panel" className="mt-3 border-t border-stone-200 pt-3">
             <div className="text-xs font-medium text-pine">
