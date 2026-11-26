@@ -20,7 +20,7 @@ def _tiny_region() -> RegionConfig:
     )
 
 
-def _write_fixture_raster(path: Path, data: np.ndarray, dtype: str, nodata: int | float) -> None:
+def _write_fixture_raster(path: Path, data: np.ndarray, dtype: str, nodata: float) -> None:
     transform = from_bounds(-122.2, 45.0, -121.9, 45.3, data.shape[1], data.shape[0])
     with rasterio.open(
         path,

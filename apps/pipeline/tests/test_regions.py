@@ -1,5 +1,5 @@
-from snow_melt_static.regions import load_region
 from snow_melt_static.cli import _dem_source_ids
+from snow_melt_static.regions import load_region
 
 
 def test_mt_hood_region_config() -> None:

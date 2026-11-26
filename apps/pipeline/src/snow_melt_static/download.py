@@ -26,12 +26,13 @@ def download_to_cache(source: StaticSource, filename: str | None = None, refresh
 def _download(url: str, target: Path) -> None:
     context = ssl.create_default_context(cafile=certifi.where())
     try:
-        with urlopen(url, timeout=60, context=context) as response:
-            with target.open("wb") as handle:
-                shutil.copyfileobj(response, handle)
+        with urlopen(url, timeout=60, context=context) as response, target.open("wb") as handle:
+            shutil.copyfileobj(response, handle)
     except URLError as exc:
         if isinstance(exc.reason, ssl.SSLCertVerificationError):
-            raise RuntimeError(f"TLS certificate verification failed for {url}: {exc.reason}") from exc
+            raise RuntimeError(  # noqa: TRY004 - certificate failures are runtime network errors.
+                f"TLS certificate verification failed for {url}: {exc.reason}"
+            ) from exc
         raise
 
 

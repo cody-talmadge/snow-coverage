@@ -8,7 +8,6 @@ import rasterio
 from snow_melt_static.manifest import checksum_file, utc_now
 from snow_melt_static.raster import NODATA_FLOAT, raster_grid_signature
 
-
 TERRAIN_OUTPUTS = {
     "elevation": "elevation_30m.tif",
     "slope": "slope_degrees_30m.tif",

@@ -12,7 +12,6 @@ from rasterio.warp import reproject
 
 from snow_melt_static.regions import RegionConfig
 
-
 NODATA_FLOAT = -9999.0
 NODATA_BYTE = 255
 
@@ -36,7 +35,7 @@ def clip_reproject_raster(
     region: RegionConfig,
     *,
     dtype: str,
-    nodata: float | int,
+    nodata: float,
     resampling: Resampling,
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -144,12 +143,11 @@ def raster_value_range(path: Path) -> tuple[float, float]:
 
 
 def read_with_model_grid(source_path: Path, region: RegionConfig):
-    with rasterio.open(source_path) as source:
-        with WarpedVRT(
-            source,
-            crs=region.model_crs,
-            transform=output_transform(region),
-            width=output_shape(region)[1],
-            height=output_shape(region)[0],
-        ) as vrt:
-            return vrt.read(1, masked=True)
+    with rasterio.open(source_path) as source, WarpedVRT(
+        source,
+        crs=region.model_crs,
+        transform=output_transform(region),
+        width=output_shape(region)[1],
+        height=output_shape(region)[0],
+    ) as vrt:
+        return vrt.read(1, masked=True)

@@ -7,7 +7,6 @@ from typing import Any
 
 from fastapi import HTTPException, Response
 
-
 REGION = "mt_hood"
 
 

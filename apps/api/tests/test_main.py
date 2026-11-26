@@ -1,5 +1,5 @@
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from snow_melt_api.main import app
 from snow_melt_api.snow_layers import (
@@ -10,7 +10,6 @@ from snow_melt_api.snow_layers import (
     _live_adjustment_amounts,
     _live_modeled_depth,
 )
-
 
 client = TestClient(app)
 

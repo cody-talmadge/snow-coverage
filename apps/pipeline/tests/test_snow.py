@@ -100,16 +100,14 @@ def test_extract_snodas_product_reads_big_endian_values(tmp_path: Path) -> None:
     code = "us_ssmv11036tS__T0001TTNATS"
     txt_name = f"{code}2026042605HP001.txt.gz"
     dat_name = f"{code}2026042605HP001.dat.gz"
-    header = "\n".join(
-        [
-            "Number of rows: 2",
-            "Number of columns: 2",
-            "No data value: -9999",
-            "Minimum x-axis coordinate: -122.0",
-            "Maximum x-axis coordinate: -121.0",
-            "Minimum y-axis coordinate: 45.0",
-            "Maximum y-axis coordinate: 46.0",
-        ]
+    header = (
+        "Number of rows: 2\n"
+        "Number of columns: 2\n"
+        "No data value: -9999\n"
+        "Minimum x-axis coordinate: -122.0\n"
+        "Maximum x-axis coordinate: -121.0\n"
+        "Minimum y-axis coordinate: 45.0\n"
+        "Maximum y-axis coordinate: 46.0"
     )
     values = np.array([[0, 1000], [2500, -9999]], dtype=">i2")
     with tarfile.open(archive_path, "w") as archive:

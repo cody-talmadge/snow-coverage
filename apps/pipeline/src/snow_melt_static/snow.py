@@ -10,9 +10,9 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import certifi
 import numpy as np
 import rasterio
-import certifi
 from rasterio.enums import Resampling
 from rasterio.transform import from_bounds
 from rasterio.warp import reproject
@@ -21,7 +21,6 @@ from snow_melt_static.manifest import checksum_file, utc_now
 from snow_melt_static.paths import cache_dir, processed_static_dir, runs_dir
 from snow_melt_static.raster import NODATA_BYTE, NODATA_FLOAT, raster_grid_signature
 from snow_melt_static.regions import RegionConfig
-
 
 MODEL_VERSION = "snow-heuristic-v0"
 BINARY_THRESHOLD = 0.5
@@ -332,7 +331,7 @@ def _coarse_snowline(elevation: np.ndarray, baseline: np.ndarray, valid: np.ndar
     return 1500.0
 
 
-def _write_like_dem(dem_path: Path, output_path: Path, data: np.ndarray, dtype: str, nodata: float | int) -> None:
+def _write_like_dem(dem_path: Path, output_path: Path, data: np.ndarray, dtype: str, nodata: float) -> None:
     with rasterio.open(dem_path) as dem:
         profile = dem.profile.copy()
     profile.update(driver="GTiff", count=1, dtype=dtype, nodata=nodata, compress="deflate")

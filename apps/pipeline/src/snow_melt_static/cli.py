@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import os
 import json
+import os
 from pathlib import Path
 
 import click
@@ -15,9 +15,7 @@ from snow_melt_static.manifest import (
     utc_now,
     write_manifest,
 )
-from snow_melt_static.paths import processed_static_dir
-from snow_melt_static.paths import raw_static_dir
-from snow_melt_static.paths import runs_dir
+from snow_melt_static.paths import processed_static_dir, raw_static_dir, runs_dir
 from snow_melt_static.raster import (
     NODATA_BYTE,
     NODATA_FLOAT,
@@ -28,8 +26,8 @@ from snow_melt_static.raster import (
     raster_value_range,
 )
 from snow_melt_static.regions import load_region
-from snow_melt_static.sources import SOURCES
 from snow_melt_static.snow import BINARY_THRESHOLD, MODEL_VERSION, run_snow_model
+from snow_melt_static.sources import SOURCES
 from snow_melt_static.terrain import TERRAIN_OUTPUTS, derive_terrain
 from snow_melt_static.transport import clip_transport
 
