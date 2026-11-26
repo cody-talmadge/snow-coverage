@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import io
 import importlib.util
+import io
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -9,8 +9,7 @@ from typing import Any
 
 from fastapi import HTTPException, Response
 
-from snow_melt_api.debug_layers import colorize, static_dir, LayerSpec
-
+from snow_melt_api.debug_layers import LayerSpec, colorize, static_dir
 
 REGION = "mt_hood"
 CM_PER_INCH = 2.54
@@ -292,7 +291,7 @@ def _apply_live_melt(
 
 
 def _live_modeled_depth(
-    baseline_depth_cm: float | int | None,
+    baseline_depth_cm: float | None,
     adjustment_amounts: dict[str, float],
 ) -> float | None:
     if baseline_depth_cm is None:
@@ -304,7 +303,7 @@ def _live_modeled_depth(
 
 
 def _actual_adjustment_amounts(
-    baseline_depth_cm: float | int | None, potential_adjustment_amounts: dict[str, float]
+    baseline_depth_cm: float | None, potential_adjustment_amounts: dict[str, float]
 ) -> dict[str, float]:
     if baseline_depth_cm is None:
         return {key: 0.0 for key in potential_adjustment_amounts}
@@ -318,9 +317,9 @@ def _actual_adjustment_amounts(
 
 
 def _live_adjustment_amounts(
-    solar_exposure: float | int | None,
-    canopy_pct: float | int | None,
-    elevation_m: float | int | None,
+    solar_exposure: float | None,
+    canopy_pct: float | None,
+    elevation_m: float | None,
     elevation_range: tuple[float, float],
     solar_melt_in: float,
     canopy_melt_in: float,
@@ -336,7 +335,7 @@ def _live_adjustment_amounts(
     }
 
 
-def _live_probability(snow_depth_cm: float | None, swe_cm: float | int | None) -> float | None:
+def _live_probability(snow_depth_cm: float | None, swe_cm: float | None) -> float | None:
     if snow_depth_cm is None or swe_cm is None:
         return None
     return min(max(max(snow_depth_cm / 15.0, float(swe_cm) / 8.0), 0), 1)

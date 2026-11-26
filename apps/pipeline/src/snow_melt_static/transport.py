@@ -12,7 +12,6 @@ from shapely.ops import transform as transform_geometry
 from snow_melt_static.paths import raw_static_dir
 from snow_melt_static.regions import RegionConfig
 
-
 KEEP_HIGHWAYS = {"path", "track", "service", "unclassified"}
 KEEP_NAMED_ROAD_TYPES = {
     "primary",

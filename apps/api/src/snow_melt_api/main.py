@@ -5,15 +5,22 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from snow_melt_api.config import get_allowed_origin_regex, get_allowed_origins, get_data_root
-from snow_melt_api.debug_layers import available_layers, inspect_point, tile_response, transport_preview
+from snow_melt_api.debug_layers import (
+    available_layers,
+    inspect_point,
+    tile_response,
+    transport_preview,
+)
 from snow_melt_api.snow_layers import (
     DEFAULT_CANOPY_MELT_IN,
     DEFAULT_ELEVATION_ADJUST_IN,
     DEFAULT_SOLAR_MELT_IN,
     inspect_snow_point,
+    snow_tile_response,
+)
+from snow_melt_api.snow_layers import (
     latest_metadata as snow_latest_metadata,
 )
-from snow_melt_api.snow_layers import snow_tile_response
 
 app = FastAPI(title="Snow Melt API", version="0.1.0")
 
