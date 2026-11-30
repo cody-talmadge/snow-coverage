@@ -3,6 +3,10 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import math
+import os
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -13,15 +17,21 @@ from snow_melt_api.debug_layers import LayerSpec, colorize, static_dir
 
 REGION = "mt_hood"
 CM_PER_INCH = 2.54
-DEFAULT_SOLAR_MELT_IN = 90.0
-DEFAULT_CANOPY_MELT_IN = 90.0
-DEFAULT_ELEVATION_ADJUST_IN = 200.0
+NODATA_FLOAT = -9999.0
+PUBLICATION_CACHE_SECONDS = max(0, int(os.getenv("SNOW_MELT_PUBLICATION_CACHE_SECONDS", "30")))
+_PUBLICATION_POINTER_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
+_PUBLICATION_POINTER_LOCK = threading.Lock()
 SNOW_SPECS = {
     "modeled_depth": LayerSpec(
         "modeled_depth", "snow_depth_modeled_30m.tif", "Modeled depth", "cm", (0, 635), "snow_depth"
     ),
     "baseline_depth": LayerSpec(
-        "baseline_depth", "snow_depth_baseline_30m.tif", "Baseline depth", "cm", (0, 635), "snow_depth"
+        "baseline_depth",
+        "snow_depth_baseline_30m.tif",
+        "Baseline depth",
+        "cm",
+        (0, 635),
+        "snow_depth",
     ),
 }
 
@@ -31,11 +41,24 @@ def runs_dir(data_root: Path) -> Path:
 
 
 def latest_run(data_root: Path) -> tuple[dict[str, Any], Path] | None:
+    publication = _latest_publication(data_root)
+    if publication is not None:
+        manifest_path = Path(publication.get("current_manifest_path", ""))
+        try:
+            manifest_path.resolve().relative_to(runs_dir(data_root).resolve())
+        except ValueError:
+            return None
+        if manifest_path.is_file():
+            return json.loads(manifest_path.read_text(encoding="utf-8")), manifest_path.parent
     latest_path = runs_dir(data_root) / "latest.json"
     if not latest_path.exists():
         return None
     latest = json.loads(latest_path.read_text(encoding="utf-8"))
-    manifest_path = Path(latest["run_manifest_path"])
+    manifest_path = Path(latest.get("run_manifest_path", ""))
+    try:
+        manifest_path.resolve().relative_to(runs_dir(data_root).resolve())
+    except ValueError:
+        return None
     if not manifest_path.exists():
         manifest_path = runs_dir(data_root) / latest["run_id"] / "run_manifest.json"
     if not manifest_path.exists():
@@ -89,15 +112,160 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
     }
 
 
+def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
+    run = latest_forecast_run(data_root)
+    if run is None:
+        return {
+            "available": False,
+            "status": "No forecast sequence has been published.",
+            "snapshots": [],
+        }
+    manifest, _run_dir = run
+    nws = manifest.get("nws", {})
+    sequence = manifest.get("forecast_sequence", {})
+    frames = manifest.get("frames", [])
+    interval_hours = sequence.get("frame_interval_hours")
+    return {
+        "available": True,
+        "status": "Experimental forecast; not validated for operational use.",
+        "issueTime": nws.get("issue_time") or nws.get("updated_at"),
+        "inputUpdateTime": nws.get("updated_at"),
+        "frameIntervalHours": interval_hours,
+        "currentRunTimestamp": manifest.get("run_timestamp"),
+        "horizonHours": sequence.get("forecast_horizon_hours"),
+        "confidence": "Low; NWS grid weather is coarse for mountain terrain and this heuristic is unvalidated.",
+        "source": "National Weather Service forecastGridData",
+        "sourceUrl": nws.get("grid_data_url"),
+        "snapshots": [
+            {
+                "step": frame.get("index"),
+                "validTime": frame.get("valid_time"),
+                "label": "Current"
+                if frame.get("index") == 0
+                else f"+{int(frame.get('index', 0)) * int(interval_hours or 12)} hours",
+                "tileUrl": f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png",
+            }
+            for frame in frames
+        ],
+    }
+
+
+def latest_forecast_run(data_root: Path) -> tuple[dict[str, Any], Path] | None:
+    pointer = _latest_publication(data_root)
+    if pointer is None:
+        return None
+    manifest_path = Path(pointer.get("forecast_manifest_path") or "")
+    try:
+        manifest_path.resolve().relative_to(runs_dir(data_root).resolve())
+    except ValueError:
+        return None
+    if not manifest_path.is_file():
+        return None
+    return json.loads(manifest_path.read_text(encoding="utf-8")), manifest_path.parent
+
+
+def _latest_publication(data_root: Path) -> dict[str, Any] | None:
+    bucket_name = os.getenv("SNOW_MELT_GCS_DATA_BUCKET", "").strip()
+    if not bucket_name:
+        path = runs_dir(data_root) / "latest-publication.json"
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    now = time.monotonic()
+    with _PUBLICATION_POINTER_LOCK:
+        cached = _PUBLICATION_POINTER_CACHE.get(bucket_name)
+        if cached and now - cached[0] < PUBLICATION_CACHE_SECONDS:
+            return cached[1]
+    from google.api_core.exceptions import NotFound
+    from google.cloud import storage
+
+    blob = storage.Client().bucket(bucket_name).blob(f"runs/{REGION}/latest-publication.json")
+    try:
+        publication = json.loads(blob.download_as_text())
+    except NotFound:
+        publication = None
+    with _PUBLICATION_POINTER_LOCK:
+        _PUBLICATION_POINTER_CACHE[bucket_name] = (now, publication)
+    return publication
+
+
+def forecast_tile_response(data_root: Path, frame_index: int, z: int, x: int, y: int) -> Response:
+    run = latest_forecast_run(data_root)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No published forecast sequence is available")
+    manifest, run_dir = run
+    frames = manifest.get("frames", [])
+    if (
+        frame_index < 0
+        or frame_index >= len(frames)
+        or z < 0
+        or z > 18
+        or x < 0
+        or y < 0
+        or x >= 2**z
+        or y >= 2**z
+    ):
+        raise HTTPException(status_code=404, detail="Forecast frame or tile is unavailable")
+    filename = frames[frame_index].get("depth_path", "")
+    if not isinstance(filename, str) or Path(filename).name != filename:
+        raise HTTPException(status_code=404, detail="Forecast frame path is invalid")
+    path = run_dir / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Forecast frame raster is missing")
+    try:
+        import mercantile
+        import numpy as np
+        import rasterio
+        from PIL import Image
+        from rasterio.enums import Resampling
+        from rasterio.transform import from_bounds
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503, detail="Raster tile dependencies are not installed"
+        ) from exc
+    bounds = mercantile.xy_bounds(x, y, z)
+    destination = np.full((256, 256), np.nan, dtype="float32")
+    transform = from_bounds(bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256)
+    with rasterio.open(path) as source:
+        _reproject_band(source, destination, transform, Resampling.bilinear)
+    buffer = io.BytesIO()
+    Image.fromarray(colorize(destination, SNOW_SPECS["modeled_depth"]), mode="RGBA").save(
+        buffer, format="PNG"
+    )
+    return Response(
+        content=buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache"}
+    )
+
+
+def forecast_inspect(data_root: Path, frame_index: int, lat: float, lon: float) -> dict[str, Any]:
+    run = latest_forecast_run(data_root)
+    if run is None:
+        raise HTTPException(status_code=404, detail="No published forecast sequence is available")
+    manifest, run_dir = run
+    frames = manifest.get("frames", [])
+    if frame_index < 0 or frame_index >= len(frames):
+        raise HTTPException(status_code=404, detail="Forecast frame is unavailable")
+    filename = frames[frame_index].get("depth_path", "")
+    if not isinstance(filename, str) or Path(filename).name != filename:
+        raise HTTPException(status_code=404, detail="Forecast frame path is invalid")
+    depth_cm, cell = _sample(run_dir / filename, lat, lon, None)
+    return {
+        "frameIndex": frame_index,
+        "validTime": frames[frame_index].get("valid_time"),
+        "cell": cell,
+        "snowDepthCm": depth_cm,
+        "snowDepthIn": None if depth_cm is None else depth_cm / CM_PER_INCH,
+        "forecastConfigVersion": manifest.get("forecast_config_version"),
+    }
+
+
 def snow_tile_response(
     data_root: Path,
     z: int,
     x: int,
     y: int,
     layer: str = "modeled_depth",
-    solar_melt_in: float = DEFAULT_SOLAR_MELT_IN,
-    canopy_melt_in: float = DEFAULT_CANOPY_MELT_IN,
-    elevation_adjust_in: float = DEFAULT_ELEVATION_ADJUST_IN,
 ) -> Response:
     run = latest_run(data_root)
     if run is None:
@@ -117,45 +285,212 @@ def snow_tile_response(
         from rasterio.enums import Resampling
         from rasterio.transform import from_bounds
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="Raster tile dependencies are not installed") from exc
+        raise HTTPException(
+            status_code=503, detail="Raster tile dependencies are not installed"
+        ) from exc
 
     bounds = mercantile.xy_bounds(x, y, z)
     dst = np.full((256, 256), np.nan, dtype="float32")
     dst_transform = from_bounds(bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256)
     with rasterio.open(path) as source:
         _reproject_band(source, dst, dst_transform, Resampling.bilinear)
-    if layer == "modeled_depth":
-        solar = _tile_array(static_dir(data_root) / "solar_exposure_30m.tif", dst_transform, Resampling.bilinear)
-        canopy = _tile_array(static_dir(data_root) / "canopy_30m.tif", dst_transform, Resampling.bilinear)
-        elevation = _tile_array(static_dir(data_root) / "elevation_30m.tif", dst_transform, Resampling.bilinear)
-        elevation_range = _elevation_range_m(str(static_dir(data_root)))
-        dst = _apply_live_melt(
-            dst, solar, canopy, elevation, elevation_range, solar_melt_in, canopy_melt_in, elevation_adjust_in
-        )
     rgba = colorize(dst, spec)
     buffer = io.BytesIO()
     Image.fromarray(rgba, mode="RGBA").save(buffer, format="PNG")
     return Response(content=buffer.getvalue(), media_type="image/png")
 
 
+def admin_preview_tile_response(
+    data_root: Path,
+    z: int,
+    x: int,
+    y: int,
+    config: dict[str, Any],
+) -> Response:
+    run = latest_run(data_root)
+    if run is None:
+        raise HTTPException(
+            status_code=404, detail="No current snow baseline is available for preview"
+        )
+    _manifest, run_dir = run
+    baseline_path = run_dir / "snow_depth_snodas_30m.tif"
+    swe_path = run_dir / "swe_baseline_30m.tif"
+    if not baseline_path.is_file() or not swe_path.is_file():
+        raise HTTPException(
+            status_code=409,
+            detail="Current run predates draft preview inputs; publish a new sequence first",
+        )
+    try:
+        import mercantile
+        from PIL import Image
+        from rasterio.enums import Resampling
+        from rasterio.transform import from_bounds
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503, detail="Raster tile dependencies are not installed"
+        ) from exc
+
+    bounds = mercantile.xy_bounds(x, y, z)
+    dst_transform = from_bounds(bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256)
+    arrays = {
+        "snow_depth": _tile_array(baseline_path, dst_transform, Resampling.bilinear),
+        "swe": _tile_array(swe_path, dst_transform, Resampling.bilinear),
+        "elevation": _tile_array(
+            static_dir(data_root) / "elevation_30m.tif", dst_transform, Resampling.bilinear
+        ),
+        "northness": _tile_array(
+            static_dir(data_root) / "northness_30m.tif", dst_transform, Resampling.bilinear
+        ),
+        "southness": _tile_array(
+            static_dir(data_root) / "southness_30m.tif", dst_transform, Resampling.bilinear
+        ),
+        "solar": _tile_array(
+            static_dir(data_root) / "solar_exposure_30m.tif", dst_transform, Resampling.bilinear
+        ),
+        "canopy": _tile_array(
+            static_dir(data_root) / "canopy_30m.tif", dst_transform, Resampling.bilinear
+        ),
+    }
+    depth, _probability = _apply_current_config(
+        arrays, config, _elevation_median_m(str(static_dir(data_root)))
+    )
+    rgba = colorize(depth, SNOW_SPECS["modeled_depth"])
+    buffer = io.BytesIO()
+    Image.fromarray(rgba, mode="RGBA").save(buffer, format="PNG")
+    return Response(
+        content=buffer.getvalue(),
+        media_type="image/png",
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+def admin_preview_inspect(
+    data_root: Path,
+    lat: float,
+    lon: float,
+    config: dict[str, Any],
+) -> dict[str, Any]:
+    run = latest_run(data_root)
+    if run is None:
+        raise HTTPException(
+            status_code=404, detail="No current snow baseline is available for preview"
+        )
+    manifest, run_dir = run
+    if not (run_dir / "snow_depth_snodas_30m.tif").is_file():
+        raise HTTPException(
+            status_code=409,
+            detail="Current run predates draft preview inputs; publish a new sequence first",
+        )
+    cell = None
+    depth, cell = _sample(run_dir / "snow_depth_snodas_30m.tif", lat, lon, cell)
+    swe, _ = _sample(run_dir / "swe_baseline_30m.tif", lat, lon, cell)
+    terrain = {}
+    for key, filename in {
+        "elevation": "elevation_30m.tif",
+        "northness": "northness_30m.tif",
+        "southness": "southness_30m.tif",
+        "solar": "solar_exposure_30m.tif",
+        "canopy": "canopy_30m.tif",
+    }.items():
+        terrain[key], _ = _sample(static_dir(data_root) / filename, lat, lon, None)
+    if cell is None:
+        raise HTTPException(status_code=404, detail="No current baseline covers that point")
+    values = {
+        key: np_value(value) for key, value in {"snow_depth": depth, "swe": swe, **terrain}.items()
+    }
+    values["baseline"] = (
+        max(values["snow_depth"], values["swe"] * float(config["depth_to_swe_multiplier"]))
+        if math.isfinite(values["snow_depth"]) and math.isfinite(values["swe"])
+        else float("nan")
+    )
+    depth, probability = _apply_current_config(
+        {key: np_value(value) for key, value in values.items()},
+        config,
+        _elevation_median_m(str(static_dir(data_root))),
+    )
+    depth_value = float(depth) if math.isfinite(float(depth)) else None
+    probability_value = float(probability) if math.isfinite(float(probability)) else None
+    return {
+        "lat": lat,
+        "lon": lon,
+        "cell": cell,
+        "baselineSnowDepthCm": values["baseline"] if math.isfinite(values["baseline"]) else None,
+        "previewSnowDepthCm": depth_value,
+        "previewSnowDepthIn": None if depth_value is None else depth_value / CM_PER_INCH,
+        "previewProbability": probability_value,
+        "previewSnowBinary": None
+        if probability_value is None
+        else int(probability_value >= config["binary_threshold"]),
+        "currentConfigPreviewOnly": True,
+        "baseRunId": manifest.get("run_id"),
+        "terrain": terrain,
+    }
+
+
+def np_value(value: float | None) -> float:
+    return float("nan") if value is None else float(value)
+
+
+def _apply_current_config(arrays, config: dict[str, Any], elevation_median: float):
+    import numpy as np
+
+    baseline = np.maximum(
+        arrays["snow_depth"], arrays["swe"] * float(config["depth_to_swe_multiplier"])
+    )
+    valid = np.isfinite(baseline) & (baseline != NODATA_FLOAT)
+    for key in ("swe", "elevation", "northness", "southness", "solar", "canopy"):
+        valid &= np.isfinite(arrays[key])
+    solar_factor = -(np.clip(arrays["solar"], 0, 1) * float(config["solar_max_reduction"]))
+    aspect_factor = -(
+        np.clip(arrays["southness"], 0, 1) * float(config["aspect_southness_max_reduction"])
+    )
+    elevation_factor = np.clip(
+        (arrays["elevation"] - elevation_median)
+        / 1000
+        * float(config["elevation_retention_per_1000m"]),
+        -0.5,
+        0.5,
+    )
+    canopy_factor = -np.where(
+        (baseline > 2) & (baseline < 60),
+        np.clip(arrays["canopy"] / 100, 0, 1) * float(config["canopy_marginal_max_reduction"]),
+        0,
+    )
+    factor = np.clip(1 + solar_factor + aspect_factor + elevation_factor + canopy_factor, 0.15, 1.5)
+    depth = np.clip(baseline * factor, 0, 1000)
+    depth_ramp = config["depth_probability_ramp_cm"]
+    swe_ramp = config["swe_probability_ramp_cm"]
+    depth_probability = np.clip(
+        (depth - depth_ramp[0]) / max(depth_ramp[1] - depth_ramp[0], 0.001), 0, 1
+    )
+    swe_probability = np.clip(
+        (arrays["swe"] - swe_ramp[0]) / max(swe_ramp[1] - swe_ramp[0], 0.001), 0, 1
+    )
+    probability = np.maximum(depth_probability, swe_probability)
+    return np.where(valid, depth, np.nan).astype("float32"), np.where(
+        valid, probability, np.nan
+    ).astype("float32")
+
+
 def inspect_snow_point(
     data_root: Path,
     lat: float,
     lon: float,
-    solar_melt_in: float = DEFAULT_SOLAR_MELT_IN,
-    canopy_melt_in: float = DEFAULT_CANOPY_MELT_IN,
-    elevation_adjust_in: float = DEFAULT_ELEVATION_ADJUST_IN,
 ) -> dict[str, Any]:
     run = latest_run(data_root)
     if run is None:
         raise HTTPException(status_code=404, detail="No snow model run is available")
     manifest, run_dir = run
     if importlib.util.find_spec("rasterio") is None:
-        raise HTTPException(status_code=503, detail="Raster inspection dependencies are not installed")
+        raise HTTPException(
+            status_code=503, detail="Raster inspection dependencies are not installed"
+        )
 
     samples: dict[str, float | int | None] = {}
     cell = None
     for key, filename in {
+        "snowDepthCm": "snow_depth_modeled_30m.tif",
+        "snowProbability": "snow_probability_30m.tif",
         "snowBinary": "snow_binary_30m.tif",
         "baselineSnowDepthCm": "snow_depth_baseline_30m.tif",
         "sweCm": "swe_baseline_30m.tif",
@@ -175,23 +510,8 @@ def inspect_snow_point(
 
     if cell is None:
         raise HTTPException(status_code=404, detail="No snow raster covers that point")
-    potential_adjustment_amounts = _live_adjustment_amounts(
-        terrain_values["solarExposure"],
-        terrain_values["canopyPct"],
-        terrain_values["elevationM"],
-        _elevation_range_m(str(static_dir(data_root))),
-        solar_melt_in,
-        canopy_melt_in,
-        elevation_adjust_in,
-    )
-    adjustment_amounts = _actual_adjustment_amounts(samples["baselineSnowDepthCm"], potential_adjustment_amounts)
-    snow_depth = _live_modeled_depth(
-        samples["baselineSnowDepthCm"],
-        adjustment_amounts,
-    )
+    snow_depth = samples["snowDepthCm"]
     snow_depth_in = None if snow_depth is None else snow_depth / CM_PER_INCH
-    probability = _live_probability(snow_depth, samples["sweCm"])
-    binary = None if probability is None else int(probability >= manifest.get("binary_threshold", 0.5))
     return {
         "lat": lat,
         "lon": lon,
@@ -201,20 +521,14 @@ def inspect_snow_point(
         "binaryThreshold": manifest.get("binary_threshold", 0.5),
         "sources": manifest.get("sources", []),
         **samples,
-        "snowProbability": probability,
-        "snowBinary": binary,
         "snowDepthIn": snow_depth_in,
-        "liveAdjustments": {
-            "solarMeltIn": solar_melt_in,
-            "canopyMeltIn": canopy_melt_in,
-            "elevationAdjustIn": elevation_adjust_in,
-        },
-        "liveAdjustmentAmounts": adjustment_amounts,
         "terrain": terrain_values,
     }
 
 
-def _sample(path: Path, lat: float, lon: float, cell: dict[str, int] | None) -> tuple[float | int | None, dict[str, int] | None]:
+def _sample(
+    path: Path, lat: float, lon: float, cell: dict[str, int] | None
+) -> tuple[float | int | None, dict[str, int] | None]:
     if not path.exists():
         return None, cell
     import rasterio
@@ -223,7 +537,10 @@ def _sample(path: Path, lat: float, lon: float, cell: dict[str, int] | None) -> 
     with rasterio.open(path) as dataset:
         xs, ys = transform("EPSG:4326", dataset.crs, [lon], [lat])
         x, y = xs[0], ys[0]
-        if not (dataset.bounds.left <= x <= dataset.bounds.right and dataset.bounds.bottom <= y <= dataset.bounds.top):
+        if not (
+            dataset.bounds.left <= x <= dataset.bounds.right
+            and dataset.bounds.bottom <= y <= dataset.bounds.top
+        ):
             raise HTTPException(status_code=404, detail="Point is outside the snow model grid")
         row, col = dataset.index(x, y)
         if row < 0 or col < 0 or row >= dataset.height or col >= dataset.width:
@@ -263,113 +580,15 @@ def _tile_array(path: Path, dst_transform, resampling):
     return data
 
 
-def _apply_live_melt(
-    baseline,
-    solar,
-    canopy,
-    elevation,
-    elevation_range: tuple[float, float],
-    solar_melt_in: float,
-    canopy_melt_in: float,
-    elevation_adjust_in: float,
-):
-    import numpy as np
-
-    modeled = baseline.copy()
-    valid = np.isfinite(modeled)
-    solar_melt_cm = max(solar_melt_in, 0.0) * CM_PER_INCH
-    solar_weight = np.clip(np.where(np.isfinite(solar), solar, 0), 0, 1)
-    canopy_weight = np.clip(np.where(np.isfinite(canopy), canopy / 100, 0), 0, 1)
-    elevation_weight = _elevation_melt_weight(elevation, elevation_range)
-    canopy_loss_cm = max(canopy_melt_in, 0.0) * CM_PER_INCH
-    elevation_adjust_cm = max(elevation_adjust_in, 0.0) * CM_PER_INCH
-    modeled = modeled - (solar_weight * solar_melt_cm)
-    modeled = modeled - ((1 - canopy_weight) * canopy_loss_cm)
-    modeled = modeled - (elevation_weight * elevation_adjust_cm)
-    modeled = np.where(valid, np.maximum(modeled, 0), np.nan).astype("float32")
-    return modeled
-
-
-def _live_modeled_depth(
-    baseline_depth_cm: float | None,
-    adjustment_amounts: dict[str, float],
-) -> float | None:
-    if baseline_depth_cm is None:
-        return None
-    total_adjustment_cm = (
-        adjustment_amounts["solarMeltIn"] + adjustment_amounts["canopyMeltIn"] + adjustment_amounts["elevationMeltIn"]
-    ) * CM_PER_INCH
-    return max(float(baseline_depth_cm) - total_adjustment_cm, 0)
-
-
-def _actual_adjustment_amounts(
-    baseline_depth_cm: float | None, potential_adjustment_amounts: dict[str, float]
-) -> dict[str, float]:
-    if baseline_depth_cm is None:
-        return {key: 0.0 for key in potential_adjustment_amounts}
-    remaining_in = max(float(baseline_depth_cm) / CM_PER_INCH, 0)
-    actual: dict[str, float] = {}
-    for key in ("solarMeltIn", "canopyMeltIn", "elevationMeltIn"):
-        amount = min(potential_adjustment_amounts[key], remaining_in)
-        actual[key] = amount
-        remaining_in -= amount
-    return actual
-
-
-def _live_adjustment_amounts(
-    solar_exposure: float | None,
-    canopy_pct: float | None,
-    elevation_m: float | None,
-    elevation_range: tuple[float, float],
-    solar_melt_in: float,
-    canopy_melt_in: float,
-    elevation_adjust_in: float,
-) -> dict[str, float]:
-    solar = 0 if solar_exposure is None else min(max(float(solar_exposure), 0), 1)
-    canopy = 0 if canopy_pct is None else min(max(float(canopy_pct) / 100, 0), 1)
-    elevation_weight = 0 if elevation_m is None else _elevation_melt_weight_scalar(float(elevation_m), elevation_range)
-    return {
-        "solarMeltIn": solar * max(solar_melt_in, 0.0),
-        "canopyMeltIn": (1 - canopy) * max(canopy_melt_in, 0.0),
-        "elevationMeltIn": elevation_weight * max(elevation_adjust_in, 0.0),
-    }
-
-
-def _live_probability(snow_depth_cm: float | None, swe_cm: float | None) -> float | None:
-    if snow_depth_cm is None or swe_cm is None:
-        return None
-    return min(max(max(snow_depth_cm / 15.0, float(swe_cm) / 8.0), 0), 1)
-
-
-def _elevation_melt_weight(elevation, elevation_range: tuple[float, float]):
-    import numpy as np
-
-    low_m, high_m = elevation_range
-    normalized = np.where(np.isfinite(elevation), (elevation - low_m) / (high_m - low_m), 0)
-    return np.clip(np.exp(-3.0 * np.maximum(normalized, 0)), 0, 1)
-
-
-def _elevation_melt_weight_scalar(elevation_m: float, elevation_range: tuple[float, float]) -> float:
-    import math
-
-    low_m, high_m = elevation_range
-    normalized = max((elevation_m - low_m) / (high_m - low_m), 0)
-    return min(max(math.exp(-3.0 * normalized), 0), 1)
-
-
 @lru_cache(maxsize=8)
-def _elevation_range_m(static_path: str) -> tuple[float, float]:
+def _elevation_median_m(static_path: str) -> float:
     import numpy as np
     import rasterio
 
-    static_dir_path = Path(static_path)
-    with rasterio.open(static_dir_path / "elevation_30m.tif") as elevation_dataset:
-        elevation = elevation_dataset.read(1)
-        valid = np.isfinite(elevation) & (elevation != elevation_dataset.nodata)
+    path = Path(static_path) / "elevation_30m.tif"
+    with rasterio.open(path) as dataset:
+        elevation = dataset.read(1)
+        valid = np.isfinite(elevation) & (elevation != dataset.nodata)
     if not np.any(valid):
-        return (0.0, 1.0)
-    low_m = float(np.nanpercentile(elevation[valid], 1))
-    high_m = float(np.nanpercentile(elevation[valid], 99))
-    if high_m <= low_m:
-        return (low_m, low_m + 1.0)
-    return (low_m, high_m)
+        return 0.0
+    return float(np.median(elevation[valid]))

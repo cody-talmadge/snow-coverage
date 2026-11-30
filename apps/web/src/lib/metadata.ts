@@ -18,6 +18,35 @@ export type ModelMetadata = {
   }>;
 };
 
+export type ForecastSnapshot = {
+  step: number;
+  validTime: string | null;
+  label: string;
+  tileUrl: string;
+};
+
+export type ForecastMetadata = {
+  available: boolean;
+  status?: string;
+  issueTime?: string;
+  inputUpdateTime?: string;
+  frameIntervalHours?: number;
+  currentRunTimestamp?: string;
+  snapshots?: ForecastSnapshot[];
+  horizonHours?: number;
+  confidence?: string;
+  source?: string;
+  sourceUrl?: string;
+};
+
+export async function fetchLatestForecast(): Promise<ForecastMetadata> {
+  const response = await fetch(`${API_BASE_URL}/api/forecast/latest`);
+  if (!response.ok) {
+    throw new Error(`Forecast request failed with ${response.status}`);
+  }
+  return response.json() as Promise<ForecastMetadata>;
+}
+
 export type SnowLayer = {
   id: string;
   displayName: string;
@@ -49,38 +78,16 @@ export type SnowInspectResult = {
   snowDepthIn: number | null;
   baselineSnowDepthCm?: number | null;
   sweCm: number | null;
-  liveAdjustments?: {
-    solarMeltIn: number;
-    canopyMeltIn: number;
-    elevationAdjustIn: number;
-  };
-  liveAdjustmentAmounts?: {
-    solarMeltIn: number;
-    canopyMeltIn: number;
-    elevationMeltIn: number;
-  };
   terrain: Record<string, number | null>;
-};
-
-export type LiveSnowAdjustments = {
-  solarMeltIn: number;
-  /** Extra melt in fully open canopy, in inches. */
-  canopyMeltIn: number;
-  /** Max extra melt below coarse snowline, in inches. */
-  elevationAdjustIn: number;
 };
 
 export async function fetchSnowInspect(
   lat: number,
-  lon: number,
-  adjustments: LiveSnowAdjustments
+  lon: number
 ): Promise<SnowInspectResult> {
   const params = new URLSearchParams({
     lat: String(lat),
-    lon: String(lon),
-    solarMeltIn: String(adjustments.solarMeltIn),
-    canopyMeltIn: String(adjustments.canopyMeltIn),
-    elevationAdjustIn: String(adjustments.elevationAdjustIn)
+    lon: String(lon)
   });
   const response = await fetch(`${API_BASE_URL}/api/inspect?${params.toString()}`);
   if (!response.ok) {

@@ -9,6 +9,8 @@ description = "FastAPI backend for the Mt. Hood snow coverage MVP"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115.6",
+  "google-cloud-storage>=3.5.0",
+  "PyJWT[crypto]>=2.10.1",
   "mercantile>=1.2.1",
   "numpy>=2.2.0",
   "Pillow>=11.0.0",

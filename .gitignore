@@ -23,7 +23,13 @@ data/cache/
 data/raw/
 data/processed/
 data/runs/
+data/admin/
 *.tif
 *.tiff
 *.mbtiles
 *.pmtiles
+*.tfstate
+*.tfstate.*
+.terraform/
+infra/terraform/terraform.tfvars
+infra/terraform/*.auto.tfvars

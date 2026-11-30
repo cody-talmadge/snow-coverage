@@ -88,8 +88,7 @@ def test_snow_run_writes_expected_outputs(tmp_path: Path, monkeypatch) -> None:
     with rasterio.open(run_dir / "model_drivers_30m.tif") as dataset:
         drivers = dict(zip(dataset.descriptions, dataset.read()))
         assert np.all(drivers["elevation_factor"] == 0)
-        assert np.all(drivers["northness_factor"] == 0)
-        assert np.all(drivers["southness_factor"] == 0)
+        assert np.all(drivers["aspect_factor"] == 0)
     with rasterio.open(run_dir / "snow_binary_30m.tif") as dataset:
         values = set(dataset.read(1).ravel().tolist())
         assert values <= {0, 1, NODATA_BYTE}

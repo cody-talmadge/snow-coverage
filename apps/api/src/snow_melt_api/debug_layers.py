@@ -21,12 +21,22 @@ class LayerSpec:
 
 
 LAYERS = {
-    "elevation": LayerSpec("elevation", "elevation_30m.tif", "Elevation", "m", (500, 3500), "terrain"),
+    "elevation": LayerSpec(
+        "elevation", "elevation_30m.tif", "Elevation", "m", (500, 3500), "terrain"
+    ),
     "slope": LayerSpec("slope", "slope_degrees_30m.tif", "Slope", "degrees", (0, 60), "magma"),
-    "aspect": LayerSpec("aspect", "aspect_degrees_30m.tif", "Aspect", "degrees", (0, 360), "aspect"),
-    "northness": LayerSpec("northness", "northness_30m.tif", "Northness", "unitless", (-1, 1), "balance"),
-    "southness": LayerSpec("southness", "southness_30m.tif", "Southness", "unitless", (-1, 1), "balance"),
-    "solar": LayerSpec("solar", "solar_exposure_30m.tif", "Solar exposure", "unitless", (0, 1), "solar"),
+    "aspect": LayerSpec(
+        "aspect", "aspect_degrees_30m.tif", "Aspect", "degrees", (0, 360), "aspect"
+    ),
+    "northness": LayerSpec(
+        "northness", "northness_30m.tif", "Northness", "unitless", (-1, 1), "balance"
+    ),
+    "southness": LayerSpec(
+        "southness", "southness_30m.tif", "Southness", "unitless", (-1, 1), "balance"
+    ),
+    "solar": LayerSpec(
+        "solar", "solar_exposure_30m.tif", "Solar exposure", "unitless", (0, 1), "solar"
+    ),
     "canopy": LayerSpec("canopy", "canopy_30m.tif", "Canopy", "%", (0, 100), "canopy"),
 }
 
@@ -63,7 +73,9 @@ def tile_response(data_root: Path, layer: str, z: int, x: int, y: int) -> Respon
         from rasterio.transform import from_bounds
         from rasterio.warp import reproject
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="Raster tile dependencies are not installed") from exc
+        raise HTTPException(
+            status_code=503, detail="Raster tile dependencies are not installed"
+        ) from exc
 
     bounds = mercantile.xy_bounds(x, y, z)
     dst = np.full((256, 256), np.nan, dtype="float32")
@@ -74,7 +86,9 @@ def tile_response(data_root: Path, layer: str, z: int, x: int, y: int) -> Respon
             src_transform=source.transform,
             src_crs=source.crs,
             src_nodata=source.nodata,
-            dst_transform=from_bounds(bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256),
+            dst_transform=from_bounds(
+                bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256
+            ),
             dst_crs="EPSG:3857",
             dst_nodata=np.nan,
             resampling=Resampling.nearest if layer == "canopy" else Resampling.bilinear,
@@ -91,7 +105,9 @@ def inspect_point(data_root: Path, lat: float, lon: float) -> dict[str, Any]:
         import rasterio
         from rasterio.warp import transform
     except ImportError as exc:
-        raise HTTPException(status_code=503, detail="Raster inspection dependencies are not installed") from exc
+        raise HTTPException(
+            status_code=503, detail="Raster inspection dependencies are not installed"
+        ) from exc
 
     values = []
     row_col = None
@@ -102,14 +118,24 @@ def inspect_point(data_root: Path, lat: float, lon: float) -> dict[str, Any]:
         with rasterio.open(path) as dataset:
             xs, ys = transform("EPSG:4326", dataset.crs, [lon], [lat])
             x, y = xs[0], ys[0]
-            if not (dataset.bounds.left <= x <= dataset.bounds.right and dataset.bounds.bottom <= y <= dataset.bounds.top):
+            if not (
+                dataset.bounds.left <= x <= dataset.bounds.right
+                and dataset.bounds.bottom <= y <= dataset.bounds.top
+            ):
                 continue
             row, col = dataset.index(x, y)
             if row < 0 or col < 0 or row >= dataset.height or col >= dataset.width:
                 continue
             value = dataset.read(1, window=((row, row + 1), (col, col + 1)))[0, 0]
             numeric = None if value == dataset.nodata else float(value)
-            values.append({"id": spec.id, "displayName": spec.display_name, "units": spec.units, "value": numeric})
+            values.append(
+                {
+                    "id": spec.id,
+                    "displayName": spec.display_name,
+                    "units": spec.units,
+                    "value": numeric,
+                }
+            )
             row_col = {"row": row, "col": col}
 
     if not values:
@@ -129,10 +155,13 @@ def colorize(data, spec: LayerSpec):
 
     lo, hi = spec.value_range
     valid = np.isfinite(data)
+    visible = valid
+    if spec.color_ramp == "snow_depth":
+        visible = valid & (data > 0)
     scaled = np.clip((data - lo) / (hi - lo), 0, 1)
     scaled = np.where(valid, scaled, 0)
     rgba = np.zeros((*data.shape, 4), dtype=np.uint8)
-    rgba[..., 3] = np.where(valid, 185, 0).astype(np.uint8)
+    rgba[..., 3] = np.where(visible, 185, 0).astype(np.uint8)
     if spec.color_ramp == "aspect":
         radians = np.deg2rad(data)
         rgba[..., 0] = ((np.sin(radians) * 0.5 + 0.5) * 255).astype(np.uint8)
