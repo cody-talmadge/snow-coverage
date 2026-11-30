@@ -6,6 +6,7 @@ const remove = vi.fn();
 const addControl = vi.fn();
 const addSource = vi.fn();
 const addLayer = vi.fn();
+const setPaintProperty = vi.fn();
 const getSource = vi.fn(() => undefined);
 const getLayer = vi.fn(() => undefined);
 const isStyleLoaded = vi.fn(() => true);
@@ -29,7 +30,8 @@ vi.mock("maplibre-gl", () => ({
       once,
       remove,
       removeLayer: vi.fn(),
-      removeSource: vi.fn()
+      removeSource: vi.fn(),
+      setPaintProperty
     })),
     NavigationControl: vi.fn(),
     AttributionControl: vi.fn()
@@ -41,6 +43,7 @@ describe("App", () => {
     addControl.mockClear();
     addLayer.mockClear();
     addSource.mockClear();
+    setPaintProperty.mockClear();
     remove.mockClear();
     const modelMetadata = {
           region: "Mt. Hood pilot area",
