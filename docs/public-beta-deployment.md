@@ -7,7 +7,7 @@ The snow model and forecast are experimental. This is a deployment path, not a s
 ## Before starting
 
 - Choose a GCP project with billing enabled. `us-west1` is the default so compute and buckets stay in Oregon.
-- Install and authenticate `gcloud`, Docker, and Terraform. Use a user or CI identity that can enable APIs, create IAM bindings, buckets, service accounts, Cloud Run resources, Scheduler resources, and Secret Manager resources.
+- Install and authenticate `gcloud`, Docker, and Terraform 1.6 or newer. Use a user or CI identity that can enable APIs, create IAM bindings, buckets, service accounts, Cloud Run resources, Scheduler resources, and Secret Manager resources.
 - Create a Cloudflare account/project for Pages. Pick the permanent public origin now (the `*.pages.dev` origin or a custom domain) and set it as `frontend_origin`.
 - Create a Cloudflare Access self-hosted application for the admin route (`/` is acceptable for a single-user beta if the whole site should be private; otherwise use a path rule that protects admin usage). Restrict identities to the owner. Copy its team domain and audience tag.
 - Provide the National Weather Service user-agent contact string. The worker must identify itself when requesting NWS data.
@@ -62,14 +62,12 @@ Remove the temporary password file after upload. Never put either secret in `ter
 
 ## 3. Build and publish the containers
 
-Use immutable commit tags. First apply created Artifact Registry. Authenticate Docker and build from the repository root:
+Use immutable commit tags. First apply created Artifact Registry. Cloud Run expects Linux AMD64 images, so include `--platform linux/amd64` even when building from Apple Silicon. Authenticate Docker and run from the repository root:
 
 ```sh
 gcloud auth configure-docker us-west1-docker.pkg.dev
-docker build -f apps/api/Dockerfile -t us-west1-docker.pkg.dev/YOUR_PROJECT_ID/snow-melt-containers/api:COMMIT_SHA .
-docker build -f apps/pipeline/Dockerfile -t us-west1-docker.pkg.dev/YOUR_PROJECT_ID/snow-melt-containers/worker:COMMIT_SHA .
-docker push us-west1-docker.pkg.dev/YOUR_PROJECT_ID/snow-melt-containers/api:COMMIT_SHA
-docker push us-west1-docker.pkg.dev/YOUR_PROJECT_ID/snow-melt-containers/worker:COMMIT_SHA
+docker buildx build --platform linux/amd64 --push -f apps/api/Dockerfile -t us-west1-docker.pkg.dev/YOUR_PROJECT_ID/snow-melt-containers/api:COMMIT_SHA .
+docker buildx build --platform linux/amd64 --push -f apps/pipeline/Dockerfile -t us-west1-docker.pkg.dev/YOUR_PROJECT_ID/snow-melt-containers/worker:COMMIT_SHA .
 ```
 
 Set those exact image URLs in `terraform.tfvars`, then run a full `terraform plan` and inspect it before `terraform apply`. The API service is publicly invokable because the public map uses it. Admin routes independently require a valid Cloudflare Access JWT, an allowlisted identity, and the password session. The API service account can invoke only the fixed admin publishing job; the scheduler service account can invoke only the scheduled job.
@@ -83,6 +81,8 @@ Create a Cloudflare Pages project from the repository. Configure:
 - Build output directory: `dist`
 - Pages Function binding `API_ORIGIN`: the Terraform `api_url` output (the Cloud Run service URL, no trailing slash)
 - Build variable `VITE_MAP_STYLE_URL`: a production MapLibre style URL from a provider whose terms allow this use
+
+For a personal, non-commercial pilot, [MapTiler Cloud Free](https://www.maptiler.com/cloud/pricing/) is a reasonable starting option; its free plan is limited to personal/non-commercial use and service pauses when its quota is reached. Check its current quota and [terms](https://www.maptiler.com/terms/cloud/) before launch. Restrict the browser-visible API key to the Pages/custom domain. If the project becomes commercial, choose a plan that permits commercial use.
 
 Do not use the development OpenStreetMap raster fallback for public traffic. Configure the chosen origin in `frontend_origin` before the final Terraform apply so API CORS permits the actual site. Attach the custom domain only after the Pages deployment is working.
 
