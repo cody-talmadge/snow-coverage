@@ -39,7 +39,7 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     current_manifest_path = current_dir / "run_manifest.json"
     current_manifest = json.loads(current_manifest_path.read_text(encoding="utf-8"))
     nws, intervals = _get_nws_intervals(
-        datetime.fromisoformat(current_manifest["run_timestamp"].replace("Z", "+00:00")),
+        datetime.fromisoformat(current_manifest["run_timestamp"]),
         int(forecast_config["frame_interval_hours"]),
         int(forecast_config["forecast_horizon_hours"]),
         region,
@@ -174,38 +174,32 @@ def _publish_gcs_release(
     )
     client = storage.Client()
     bucket = client.bucket(bucket_name)
-    uploaded: list[str] = []
-    try:
-        for local_root, destination_root in (
-            (current_dir, release_rel / "current"),
-            (sequence_dir, release_rel / "forecast"),
-        ):
-            for local_path in sorted(local_root.rglob("*")):
-                if not local_path.is_file():
-                    continue
-                relative_path = local_path.relative_to(local_root).as_posix()
-                object_name = f"{destination_root.as_posix()}/{relative_path}"
-                blob = bucket.blob(object_name)
-                blob.upload_from_filename(str(local_path), if_generation_match=0)
-                if not blob.exists(client=client):
-                    raise OSError(f"Uploaded release object cannot be read: {object_name}")
-                uploaded.append(object_name)
+    for local_root, destination_root in (
+        (current_dir, release_rel / "current"),
+        (sequence_dir, release_rel / "forecast"),
+    ):
+        for local_path in sorted(local_root.rglob("*")):
+            if not local_path.is_file():
+                continue
+            relative_path = local_path.relative_to(local_root).as_posix()
+            object_name = f"{destination_root.as_posix()}/{relative_path}"
+            blob = bucket.blob(object_name)
+            blob.upload_from_filename(str(local_path), if_generation_match=0)
+            if not blob.exists(client=client):
+                raise OSError(f"Uploaded release object cannot be read: {object_name}")
 
-        pointer_name = f"runs/{region.processed_slug}/latest-publication.json"
-        pointer = bucket.blob(pointer_name)
-        try:
-            pointer.reload(client=client)
-            generation = int(pointer.generation)
-        except NotFound:
-            generation = 0
-        pointer.upload_from_string(
-            json.dumps(published, indent=2) + "\n",
-            content_type="application/json",
-            if_generation_match=generation,
-        )
-    except Exception:
-        # An incomplete candidate is unreachable because the public pointer is written last.
-        raise
+    pointer_name = f"runs/{region.processed_slug}/latest-publication.json"
+    pointer = bucket.blob(pointer_name)
+    try:
+        pointer.reload(client=client)
+        generation = int(pointer.generation)
+    except NotFound:
+        generation = 0
+    pointer.upload_from_string(
+        json.dumps(published, indent=2) + "\n",
+        content_type="application/json",
+        if_generation_match=generation,
+    )
     shutil.rmtree(current_dir, ignore_errors=True)
     shutil.rmtree(sequence_dir, ignore_errors=True)
     return published
@@ -358,7 +352,7 @@ def _series_entries(series: list[dict[str, Any]], begin: datetime, end: datetime
         if value is None:
             continue
         raw_start, duration = entry["validTime"].split("/", 1)
-        start = datetime.fromisoformat(raw_start.replace("Z", "+00:00"))
+        start = datetime.fromisoformat(raw_start)
         match = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?", duration)
         if match is None:
             continue
@@ -397,7 +391,7 @@ def _series_accumulation_mm(
         value * overlap / duration
         for value, overlap, duration in _series_entries(series, begin, end)
     )
-    if "[in_i]" in unit or unit.endswith(":in") or unit.endswith("in"):
+    if "[in_i]" in unit or unit.endswith((":in", "in")):
         return total * 25.4
     return total
 
@@ -421,9 +415,7 @@ def _write_forecast_frames(
         elevation = ds.read(1).astype("float32")
     valid = (depth != NODATA_FLOAT) & (swe != NODATA_FLOAT) & (elevation != NODATA_FLOAT)
     current_time = datetime.fromisoformat(
-        json.loads((current_dir / "run_manifest.json").read_text())["run_timestamp"].replace(
-            "Z", "+00:00"
-        )
+        json.loads((current_dir / "run_manifest.json").read_text())["run_timestamp"]
     )
     frame_records = []
     _write_forecast_raster(
@@ -469,7 +461,7 @@ def _write_forecast_frames(
             _frame_record(
                 sequence_dir,
                 index,
-                datetime.fromisoformat(weather["valid_time"].replace("Z", "+00:00")),
+                datetime.fromisoformat(weather["valid_time"]),
                 filename,
             )
         )
@@ -559,7 +551,7 @@ def _validate_raster_frames(
     for index, frame in enumerate(frames):
         if frame.get("index") != index:
             raise ValueError("Forecast frame indices are not contiguous")
-        valid_time = datetime.fromisoformat(frame["valid_time"].replace("Z", "+00:00"))
+        valid_time = datetime.fromisoformat(frame["valid_time"])
         if previous_time is not None and valid_time - previous_time != timedelta(hours=interval):
             raise ValueError("Forecast valid times do not match the configured frame interval")
         previous_time = valid_time

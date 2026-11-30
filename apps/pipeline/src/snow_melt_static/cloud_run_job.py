@@ -44,7 +44,7 @@ def _storage_bucket():
 
 
 def _acquire_lock(owner: str) -> bool:
-    from google.api_core.exceptions import PreconditionFailed
+    from google.api_core.exceptions import GoogleAPIError, PreconditionFailed
 
     blob = _storage_bucket().blob(LOCK_OBJECT)
     payload = {
@@ -62,31 +62,35 @@ def _acquire_lock(owner: str) -> bool:
             try:
                 blob.reload()
                 existing = json.loads(blob.download_as_text())
-                expiry = datetime.fromisoformat(str(existing.get("expires_at", "")).replace("Z", "+00:00"))
+                expiry = datetime.fromisoformat(str(existing.get("expires_at", "")))
                 if expiry > datetime.now(UTC):
                     return False
                 blob.delete(if_generation_match=blob.generation)
-            except Exception:
+            except (AttributeError, GoogleAPIError, TypeError, ValueError):
                 return False
     return False
 
 
 def _owns_lock(owner: str) -> bool:
+    from google.api_core.exceptions import GoogleAPIError
+
     blob = _storage_bucket().blob(LOCK_OBJECT)
     try:
         blob.reload()
         return json.loads(blob.download_as_text()).get("owner") == owner
-    except Exception:
+    except (AttributeError, GoogleAPIError, TypeError, ValueError):
         return False
 
 
 def _release_lock(owner: str) -> None:
+    from google.api_core.exceptions import GoogleAPIError
+
     blob = _storage_bucket().blob(LOCK_OBJECT)
     try:
         blob.reload()
         if json.loads(blob.download_as_text()).get("owner") == owner:
             blob.delete(if_generation_match=blob.generation)
-    except Exception:
+    except (AttributeError, GoogleAPIError, TypeError, ValueError):
         return
 
 

@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, model_validator
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientError, PyJWTError
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from snow_melt_api.cloud_run_jobs import acquire_job_lock, invoke_fixed_job, release_job_lock
 from snow_melt_api.config import get_allowed_origins, get_control_root, get_data_root
@@ -461,7 +461,7 @@ def admin_preview_tile(
         raise HTTPException(status_code=422, detail="Preview tile request is invalid")
     try:
         config = ModelConfigInput.model_validate_json(draft).model_dump()
-    except Exception as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=422, detail="Draft current model config is invalid") from exc
     return admin_preview_tile_response(get_data_root(), z, x, y, config)
 
@@ -592,7 +592,15 @@ def _run_job(job_id: str) -> None:
         else:
             output = log_path.read_text(encoding="utf-8", errors="replace")[-4000:]
             job.update({"status": "failure", "error": output.strip() or f"Pipeline exited with status {exit_code}."})
-    except Exception as exc:
+    except (
+        HTTPException,
+        KeyError,
+        OSError,
+        RuntimeError,
+        subprocess.SubprocessError,
+        TypeError,
+        ValueError,
+    ) as exc:
         job = json.loads(path.read_text(encoding="utf-8"))
         job.update({"status": "failure", "finished_at": utc_now(), "error": str(exc)})
     finally:

@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import os
 import re
-from pathlib import Path
 from typing import Any
 
 from snow_melt_static.paths import control_root, project_root

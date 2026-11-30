@@ -5,7 +5,6 @@ import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-
 LOCK_OBJECT = "admin/active-job-lock.json"
 
 
@@ -19,7 +18,7 @@ def _storage_bucket():
 
 
 def acquire_job_lock(owner: str, *, lease_hours: int = 6) -> bool:
-    from google.api_core.exceptions import PreconditionFailed
+    from google.api_core.exceptions import GoogleAPIError, PreconditionFailed
 
     bucket = _storage_bucket()
     blob = bucket.blob(LOCK_OBJECT)
@@ -36,16 +35,18 @@ def acquire_job_lock(owner: str, *, lease_hours: int = 6) -> bool:
             try:
                 blob.reload()
                 existing = json.loads(blob.download_as_text())
-                expiry = datetime.fromisoformat(str(existing.get("expires_at", "")).replace("Z", "+00:00"))
+                expiry = datetime.fromisoformat(str(existing.get("expires_at", "")))
                 if expiry > datetime.now(UTC):
                     return False
                 blob.delete(if_generation_match=blob.generation)
-            except Exception:
+            except (AttributeError, GoogleAPIError, TypeError, ValueError):
                 return False
     return False
 
 
 def release_job_lock(owner: str) -> None:
+    from google.api_core.exceptions import GoogleAPIError
+
     bucket = _storage_bucket()
     blob = bucket.blob(LOCK_OBJECT)
     try:
@@ -53,7 +54,7 @@ def release_job_lock(owner: str) -> None:
         payload: dict[str, Any] = json.loads(blob.download_as_text())
         if payload.get("owner") == owner:
             blob.delete(if_generation_match=blob.generation)
-    except Exception:
+    except (AttributeError, GoogleAPIError, TypeError, ValueError):
         return
 
 
