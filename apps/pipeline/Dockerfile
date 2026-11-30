@@ -11,6 +11,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SNOW_MELT_JOB_KIND=admin
 
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY apps/pipeline/pyproject.toml apps/pipeline/pyproject.toml
 COPY apps/pipeline/src apps/pipeline/src
 COPY apps/pipeline/regions apps/pipeline/regions
