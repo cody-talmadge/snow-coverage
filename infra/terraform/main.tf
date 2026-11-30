@@ -140,10 +140,11 @@ resource "google_cloud_run_v2_job" "admin" {
   launch_stage = "BETA"
 
   template {
+    task_count  = 1
+    parallelism = 1
+
     template {
       service_account       = google_service_account.worker.email
-      task_count            = 1
-      parallelism           = 1
       timeout               = "3600s"
       max_retries           = 0
       execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
@@ -235,10 +236,11 @@ resource "google_cloud_run_v2_job" "scheduled" {
   launch_stage = "BETA"
 
   template {
+    task_count  = 1
+    parallelism = 1
+
     template {
       service_account       = google_service_account.worker.email
-      task_count            = 1
-      parallelism           = 1
       timeout               = "3600s"
       max_retries           = 0
       execution_environment = "EXECUTION_ENVIRONMENT_GEN2"

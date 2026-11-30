@@ -9,6 +9,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     SNOW_MELT_MODEL_CONFIG_DIR=/app/apps/pipeline/model_configs
 
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY apps/api/pyproject.toml apps/api/pyproject.toml
 COPY apps/api/src apps/api/src
 COPY apps/pipeline/model_configs apps/pipeline/model_configs
