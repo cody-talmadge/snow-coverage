@@ -7,6 +7,7 @@ from pathlib import Path
 import click
 
 from snow_melt_static.download import download_to_cache, extract_first_matching
+from snow_melt_static.forecast import publish_current_and_forecast
 from snow_melt_static.manifest import (
     ManifestSource,
     base_manifest,
@@ -26,7 +27,7 @@ from snow_melt_static.raster import (
     raster_value_range,
 )
 from snow_melt_static.regions import load_region
-from snow_melt_static.snow import BINARY_THRESHOLD, MODEL_VERSION, run_snow_model
+from snow_melt_static.snow import MODEL_VERSION, run_snow_model
 from snow_melt_static.sources import SOURCES
 from snow_melt_static.terrain import TERRAIN_OUTPUTS, derive_terrain
 from snow_melt_static.transport import clip_transport
@@ -232,6 +233,18 @@ def validate(region: str) -> None:
     click.echo("Static outputs are valid.")
 
 
+@main.command("publish-sequence")
+@click.option("--region", default="mt_hood", show_default=True)
+def publish_sequence_command(region: str) -> None:
+    """Build, validate, and promote one current plus forecast sequence."""
+    config = load_region(region)
+    try:
+        published = publish_current_and_forecast(config)
+    except (FileNotFoundError, ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(published, indent=2))
+
+
 @main.command("manifest")
 @click.option("--region", default="mt_hood", show_default=True)
 def show_manifest(region: str) -> None:
@@ -243,18 +256,27 @@ def show_manifest(region: str) -> None:
 
 
 def _validate_latest_snow_run(config) -> None:
-    latest_path = runs_dir(config.processed_slug) / "latest.json"
-    if not latest_path.exists():
+    run_root = runs_dir(config.processed_slug)
+    publication_path = run_root / "latest-publication.json"
+    latest_path = run_root / "latest.json"
+    if publication_path.exists():
+        latest = json.loads(publication_path.read_text(encoding="utf-8"))
+        manifest_path = Path(latest["current_manifest_path"])
+    elif latest_path.exists():
+        latest = json.loads(latest_path.read_text(encoding="utf-8"))
+        manifest_path = Path(latest["run_manifest_path"])
+    else:
         return
-    latest = json.loads(latest_path.read_text(encoding="utf-8"))
-    manifest_path = Path(latest["run_manifest_path"])
     if not manifest_path.exists():
         raise click.ClickException(f"Latest snow manifest is missing: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if manifest.get("model_version") != MODEL_VERSION:
         raise click.ClickException(f"Unexpected snow model version: {manifest.get('model_version')}")
-    if manifest.get("binary_threshold") != BINARY_THRESHOLD:
-        raise click.ClickException("Snow binary threshold mismatch")
+    threshold = manifest.get("binary_threshold")
+    if not isinstance(threshold, (int, float)) or not 0 <= threshold <= 1:
+        raise click.ClickException("Snow binary threshold is invalid")
+    if not manifest.get("model_config_version") or not manifest.get("model_config"):
+        raise click.ClickException("Snow model configuration snapshot is missing")
     if not manifest.get("run_timestamp"):
         raise click.ClickException("Snow run timestamp is missing")
     if not manifest.get("sources"):
@@ -271,6 +293,8 @@ def _validate_latest_snow_run(config) -> None:
         "snow_binary_30m.tif": NODATA_BYTE,
         "model_drivers_30m.tif": NODATA_FLOAT,
     }
+    if "snow_depth_snodas" in manifest.get("outputs", {}):
+        expected["snow_depth_snodas_30m.tif"] = NODATA_FLOAT
     for filename, nodata in expected.items():
         path = run_dir / filename
         if not path.exists():

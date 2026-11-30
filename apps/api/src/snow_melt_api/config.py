@@ -22,3 +22,8 @@ def get_data_root() -> Path:
     if configured:
         return Path(configured)
     return Path(__file__).resolve().parents[4] / "data"
+
+
+def get_control_root() -> Path:
+    configured = os.getenv("API_CONTROL_ROOT") or os.getenv("SNOW_MELT_CONTROL_ROOT")
+    return Path(configured) if configured else get_data_root()

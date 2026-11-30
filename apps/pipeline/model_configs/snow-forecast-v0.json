@@ -1,0 +1,9 @@
+{
+  "version": "forecast-default-1",
+  "model_version": "snow-forecast-v0",
+  "lapse_rate_c_per_km": 6.5,
+  "snow_to_liquid_ratio": 10.0,
+  "temperature_index_melt_mm_swe_per_c_day": 3.0,
+  "frame_interval_hours": 12,
+  "forecast_horizon_hours": 168
+}

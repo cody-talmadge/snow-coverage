@@ -6,6 +6,7 @@ import re
 import ssl
 import tarfile
 import urllib.request
+import uuid
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from rasterio.transform import from_bounds
 from rasterio.warp import reproject
 
 from snow_melt_static.manifest import checksum_file, utc_now
+from snow_melt_static.model_config import load_model_config
 from snow_melt_static.paths import cache_dir, processed_static_dir, runs_dir
 from snow_melt_static.raster import NODATA_BYTE, NODATA_FLOAT, raster_grid_signature
 from snow_melt_static.regions import RegionConfig
@@ -35,6 +37,7 @@ def run_snow_model(
     requested_date: date | None = None,
     snow_depth_path: Path | None = None,
     swe_path: Path | None = None,
+    promote: bool = True,
 ) -> Path:
     static_dir = processed_static_dir(region.processed_slug)
     dem_path = static_dir / "dem_30m.tif"
@@ -50,6 +53,7 @@ def run_snow_model(
     if missing:
         raise FileNotFoundError(f"Missing required model inputs: {', '.join(missing)}")
 
+    model_config = load_model_config()
     retrieval_timestamp = utc_now()
     source_mode = "local"
     if snow_depth_path is None or swe_path is None:
@@ -65,12 +69,14 @@ def run_snow_model(
 
     depth = _resample_to_dem(snow_depth_path, dem_path)
     swe = _resample_to_dem(swe_path, dem_path, out_dir / "swe_baseline_30m.tif")
-    baseline_depth = _baseline_snow_depth(depth, swe)
+    _write_like_dem(dem_path, out_dir / "snow_depth_snodas_30m.tif", depth, "float32", NODATA_FLOAT)
+    baseline_depth = _baseline_snow_depth(depth, swe, model_config)
     _write_like_dem(dem_path, out_dir / "snow_depth_baseline_30m.tif", baseline_depth, "float32", NODATA_FLOAT)
 
     terrain = _read_terrain(required)
-    modeled_depth, probability, drivers = _localize_snow_depth(depth, swe, terrain)
-    binary = np.where(probability == NODATA_FLOAT, NODATA_BYTE, probability >= BINARY_THRESHOLD).astype(
+    modeled_depth, probability, drivers = _localize_snow_depth(depth, swe, terrain, model_config)
+    binary_threshold = float(model_config["binary_threshold"])
+    binary = np.where(probability == NODATA_FLOAT, NODATA_BYTE, probability >= binary_threshold).astype(
         "uint8"
     )
 
@@ -86,8 +92,14 @@ def run_snow_model(
         "run_timestamp": run_timestamp,
         "requested_date": requested_date.isoformat() if requested_date else None,
         "model_version": MODEL_VERSION,
-        "binary_threshold": BINARY_THRESHOLD,
+        "binary_threshold": binary_threshold,
+        "model_config_version": model_config["version"],
+        "model_config": model_config,
         "source_mode": source_mode,
+        "static_inputs": {
+            key: {"path": str(path), "checksum_sha256": checksum_file(path)}
+            for key, path in required.items()
+        },
         "sources": [
             _source_manifest("NOHRSC Snow Depth", snow_depth_path, retrieval_timestamp),
             _source_manifest("NOHRSC Snow Water Equivalent", swe_path, retrieval_timestamp),
@@ -100,6 +112,7 @@ def run_snow_model(
             }
             for name, filename in {
                 "snow_depth_baseline": "snow_depth_baseline_30m.tif",
+                "snow_depth_snodas": "snow_depth_snodas_30m.tif",
                 "snow_depth_modeled": "snow_depth_modeled_30m.tif",
                 "swe_baseline": "swe_baseline_30m.tif",
                 "snow_probability": "snow_probability_30m.tif",
@@ -109,22 +122,34 @@ def run_snow_model(
         },
         "formula": {
             "depth_units": "centimeters",
-            "baseline_depth": "max(SNODAS snow depth, SNODAS SWE * 5)",
+            "baseline_depth": "max(SNODAS snow depth, SNODAS SWE * depth_to_swe_multiplier)",
             "modeled_depth": "baseline_depth * terrain_factor",
-            "terrain_factor": "bounded solar exposure and canopy reductions",
-            "probability": "clip(max(modeled_depth / 15, SWE / 8), 0, 1)",
+            "terrain_factor": "bounded solar, aspect, elevation, and canopy adjustments from the saved model config",
+            "probability": "max(configured modeled-depth and SWE probability ramps)",
         },
     }
     (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    latest = {
-        "run_id": run_id,
-        "run_manifest_path": str(out_dir / "run_manifest.json"),
-        "run_timestamp": run_timestamp,
-        "model_version": MODEL_VERSION,
-    }
-    latest_path = runs_dir(region.processed_slug) / "latest.json"
-    latest_path.parent.mkdir(parents=True, exist_ok=True)
-    latest_path.write_text(json.dumps(latest, indent=2) + "\n", encoding="utf-8")
+    if promote:
+        latest = {
+            "run_id": run_id,
+            "run_manifest_path": str(out_dir / "run_manifest.json"),
+            "run_timestamp": run_timestamp,
+            "model_version": MODEL_VERSION,
+        }
+        latest_path = runs_dir(region.processed_slug) / "latest.json"
+        latest_path.parent.mkdir(parents=True, exist_ok=True)
+        latest_path.write_text(json.dumps(latest, indent=2) + "\n", encoding="utf-8")
+        publication_path = runs_dir(region.processed_slug) / "latest-publication.json"
+        publication = {
+            "published_at": run_timestamp,
+            "current_run_id": run_id,
+            "current_manifest_path": str(out_dir / "run_manifest.json"),
+            "forecast_run_id": None,
+            "forecast_manifest_path": None,
+        }
+        temporary_path = publication_path.with_name(f".{publication_path.name}.tmp")
+        temporary_path.write_text(json.dumps(publication, indent=2) + "\n", encoding="utf-8")
+        temporary_path.replace(publication_path)
     return out_dir
 
 
@@ -266,8 +291,9 @@ def _resample_to_dem(source_path: Path, dem_path: Path, output_path: Path | None
     return data
 
 
-def _baseline_snow_depth(depth: np.ndarray, swe: np.ndarray) -> np.ndarray:
-    return np.maximum(depth, swe * 5.0).astype("float32")
+def _baseline_snow_depth(depth: np.ndarray, swe: np.ndarray, config: dict[str, Any] | None = None) -> np.ndarray:
+    multiplier = float(config["depth_to_swe_multiplier"]) if config else 5.0
+    return np.maximum(depth, swe * multiplier).astype("float32")
 
 
 def _read_terrain(paths: dict[str, Path]) -> dict[str, np.ndarray]:
@@ -279,8 +305,12 @@ def _read_terrain(paths: dict[str, Path]) -> dict[str, np.ndarray]:
 
 
 def _localize_snow_depth(
-    depth: np.ndarray, swe: np.ndarray, terrain: dict[str, np.ndarray]
+    depth: np.ndarray,
+    swe: np.ndarray,
+    terrain: dict[str, np.ndarray],
+    config: dict[str, Any] | None = None,
 ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray]]:
+    config = config or load_model_config()
     valid = (
         np.isfinite(depth)
         & np.isfinite(swe)
@@ -292,29 +322,50 @@ def _localize_snow_depth(
         & (terrain["solar"] != NODATA_FLOAT)
         & (terrain["canopy"] != NODATA_BYTE)
     )
-    baseline_depth = _baseline_snow_depth(depth, swe)
-    inactive_factor = np.zeros_like(baseline_depth, dtype="float32")
-    solar_factor = -(np.clip(terrain["solar"], 0, 1) * 0.45)
+    baseline_depth = _baseline_snow_depth(depth, swe, config)
+    solar_factor = -(np.clip(terrain["solar"], 0, 1) * float(config["solar_max_reduction"]))
+    aspect_factor = -(
+        np.clip(terrain["southness"], 0, 1) * float(config["aspect_southness_max_reduction"])
+    )
+    valid_elevation = terrain["elevation"] != NODATA_FLOAT
+    elevation_median = float(np.median(terrain["elevation"][valid_elevation])) if np.any(valid_elevation) else 0.0
+    elevation_factor = np.clip(
+        (terrain["elevation"] - elevation_median) / 1000.0
+        * float(config["elevation_retention_per_1000m"]),
+        -0.5,
+        0.5,
+    )
     canopy_factor = -np.where(
         (baseline_depth > 2) & (baseline_depth < 60),
-        np.clip(terrain["canopy"] / 100, 0, 1) * 0.12,
+        np.clip(terrain["canopy"] / 100, 0, 1) * float(config["canopy_marginal_max_reduction"]),
         0,
     )
     terrain_factor = np.clip(
-        1.0 + solar_factor + canopy_factor,
+        1.0 + solar_factor + aspect_factor + elevation_factor + canopy_factor,
         0.15,
-        1.0,
+        1.5,
     )
     modeled_depth = np.clip(baseline_depth * terrain_factor, 0, 1000)
-    probability = np.clip(np.maximum(modeled_depth / 15.0, swe / 8.0), 0, 1)
+    depth_ramp = config["depth_probability_ramp_cm"]
+    swe_ramp = config["swe_probability_ramp_cm"]
+    depth_probability = np.clip(
+        (modeled_depth - float(depth_ramp[0])) / max(float(depth_ramp[1]) - float(depth_ramp[0]), 0.001),
+        0,
+        1,
+    )
+    swe_probability = np.clip(
+        (swe - float(swe_ramp[0])) / max(float(swe_ramp[1]) - float(swe_ramp[0]), 0.001),
+        0,
+        1,
+    )
+    probability = np.maximum(depth_probability, swe_probability)
     modeled_depth = np.where(valid, modeled_depth, NODATA_FLOAT).astype("float32")
     probability = np.where(valid, probability, NODATA_FLOAT).astype("float32")
     drivers = {
         "baseline_depth_cm": np.where(valid, baseline_depth, NODATA_FLOAT).astype("float32"),
         "terrain_factor": np.where(valid, terrain_factor, NODATA_FLOAT).astype("float32"),
-        "elevation_factor": np.where(valid, inactive_factor, NODATA_FLOAT).astype("float32"),
-        "northness_factor": np.where(valid, inactive_factor, NODATA_FLOAT).astype("float32"),
-        "southness_factor": np.where(valid, inactive_factor, NODATA_FLOAT).astype("float32"),
+        "elevation_factor": np.where(valid, elevation_factor, NODATA_FLOAT).astype("float32"),
+        "aspect_factor": np.where(valid, aspect_factor, NODATA_FLOAT).astype("float32"),
         "solar_factor": np.where(valid, solar_factor, NODATA_FLOAT).astype("float32"),
         "canopy_factor": np.where(valid, canopy_factor, NODATA_FLOAT).astype("float32"),
     }
@@ -363,4 +414,4 @@ def _source_manifest(name: str, path: Path, retrieval_timestamp: str) -> dict[st
 def _run_id(run_timestamp: str, requested_date: date | None) -> str:
     parsed = datetime.fromisoformat(run_timestamp).astimezone(UTC)
     suffix = requested_date.isoformat() if requested_date else "latest"
-    return f"{parsed.strftime('%Y%m%dT%H%M%SZ')}_{suffix}"
+    return f"{parsed.strftime('%Y%m%dT%H%M%SZ')}_{suffix}_{uuid.uuid4().hex[:8]}"

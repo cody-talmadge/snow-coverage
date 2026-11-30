@@ -14,7 +14,8 @@ dependencies = [
   "pyproj>=3.7.0",
   "rasterio>=1.4.3",
   "shapely>=2.0.6",
-  "fiona>=1.10.1"
+  "fiona>=1.10.1",
+  "google-cloud-storage>=3.5.0"
 ]
 
 [project.optional-dependencies]

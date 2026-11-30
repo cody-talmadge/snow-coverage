@@ -6,6 +6,7 @@ const remove = vi.fn();
 const addControl = vi.fn();
 const addSource = vi.fn();
 const addLayer = vi.fn();
+const setPaintProperty = vi.fn();
 const getSource = vi.fn(() => undefined);
 const getLayer = vi.fn(() => undefined);
 const isStyleLoaded = vi.fn(() => true);
@@ -29,7 +30,8 @@ vi.mock("maplibre-gl", () => ({
       once,
       remove,
       removeLayer: vi.fn(),
-      removeSource: vi.fn()
+      removeSource: vi.fn(),
+      setPaintProperty
     })),
     NavigationControl: vi.fn(),
     AttributionControl: vi.fn()
@@ -41,12 +43,9 @@ describe("App", () => {
     addControl.mockClear();
     addLayer.mockClear();
     addSource.mockClear();
+    setPaintProperty.mockClear();
     remove.mockClear();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => ({
-        ok: true,
-        json: async () => ({
+    const modelMetadata = {
           region: "Mt. Hood pilot area",
           modelVersion: "not-run",
           runTimestamp: null,
@@ -71,29 +70,30 @@ describe("App", () => {
             }
           ],
           sources: []
-        })
-      }))
-    );
+        };
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.endsWith("/api/forecast/latest")
+        ? { available: false, status: "No forecast sequence has been published.", snapshots: [] }
+        : modelMetadata;
+      return { ok: true, json: async () => payload };
+    }));
   });
 
   afterEach(() => {
     cleanup();
   });
 
-  it("renders the map shell, status, and modeled-depth legend", async () => {
+  it("renders the Mt. Hood map and current no-data state", async () => {
     render(<App />);
 
     expect(screen.getByTestId("map-container")).toBeInTheDocument();
-    expect(screen.getByTestId("status-panel")).toBeInTheDocument();
-    expect(screen.getByTestId("legend")).toBeInTheDocument();
-    expect(screen.queryByTestId("debug-layer-control")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("snow-layer-control")).not.toBeInTheDocument();
-    expect(screen.getByText("Mt. Hood Snow Coverage")).toBeInTheDocument();
+    expect(screen.getByText("Mt. Hood · Oregon")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Snow coverage" })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByText("No model run yet")).toBeInTheDocument();
-      expect(screen.getAllByText("Modeled depth").length).toBeGreaterThan(0);
-      expect(screen.getByText("250+ in")).toBeInTheDocument();
+      expect(screen.getByText(/No current snow run is available yet/)).toBeInTheDocument();
+      expect(screen.getByText("0–635 cm")).toBeInTheDocument();
     });
   });
 
@@ -105,21 +105,17 @@ describe("App", () => {
     });
   });
 
-  it("adds the modeled snow raster layer without the local transport overlay", async () => {
+  it("adds the published modeled snow raster without legacy live adjustments", async () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(addSource).toHaveBeenCalledWith("snow-depth-raster", {
+      expect(addSource).toHaveBeenCalledWith(expect.stringMatching(/^snow-depth-source-/), {
         type: "raster",
         tiles: [
-          "/api/tiles/snow/modeled_depth/{z}/{x}/{y}.png?solarMeltIn=90&canopyMeltIn=90&elevationAdjustIn=200"
+          "/api/tiles/snow/modeled_depth/{z}/{x}/{y}.png"
         ],
         tileSize: 256
       });
     });
-    expect(addSource).not.toHaveBeenCalledWith(
-      "transport-preview",
-      expect.objectContaining({ type: "geojson" })
-    );
   });
 });

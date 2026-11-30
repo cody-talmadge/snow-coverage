@@ -1,9 +1,10 @@
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from snow_melt_api.admin import router as admin_router
 from snow_melt_api.config import get_allowed_origin_regex, get_allowed_origins, get_data_root
 from snow_melt_api.debug_layers import (
     available_layers,
@@ -12,10 +13,10 @@ from snow_melt_api.debug_layers import (
     transport_preview,
 )
 from snow_melt_api.snow_layers import (
-    DEFAULT_CANOPY_MELT_IN,
-    DEFAULT_ELEVATION_ADJUST_IN,
-    DEFAULT_SOLAR_MELT_IN,
+    forecast_inspect,
+    forecast_tile_response,
     inspect_snow_point,
+    latest_forecast_metadata,
     snow_tile_response,
 )
 from snow_melt_api.snow_layers import (
@@ -29,9 +30,11 @@ app.add_middleware(
     allow_origins=get_allowed_origins(),
     allow_origin_regex=get_allowed_origin_regex(),
     allow_credentials=True,
-    allow_methods=["GET", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
     allow_headers=["*"],
 )
+
+app.include_router(admin_router)
 
 
 @app.get("/health")
@@ -46,6 +49,25 @@ def health() -> dict[str, str]:
 @app.get("/api/metadata/latest")
 def latest_metadata() -> dict[str, Any]:
     return snow_latest_metadata(get_data_root())
+
+
+@app.get("/api/forecast/latest")
+def forecast_metadata() -> dict[str, Any]:
+    return latest_forecast_metadata(get_data_root())
+
+
+@app.get("/api/tiles/forecast/{frame}/{z}/{x}/{y}.png")
+def forecast_tile(frame: int, z: int, x: int, y: int):
+    return forecast_tile_response(get_data_root(), frame, z, x, y)
+
+
+@app.get("/api/forecast/inspect")
+def forecast_point(
+    frame: int,
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+) -> dict[str, Any]:
+    return forecast_inspect(get_data_root(), frame, lat, lon)
 
 
 @app.get("/api/debug/layers")
@@ -63,19 +85,8 @@ def snow_tile(
     z: int,
     x: int,
     y: int,
-    solarMeltIn: float = DEFAULT_SOLAR_MELT_IN,
-    canopyMeltIn: float = DEFAULT_CANOPY_MELT_IN,
-    elevationAdjustIn: float = DEFAULT_ELEVATION_ADJUST_IN,
 ):
-    return snow_tile_response(
-        get_data_root(),
-        z,
-        x,
-        y,
-        solar_melt_in=solarMeltIn,
-        canopy_melt_in=canopyMeltIn,
-        elevation_adjust_in=elevationAdjustIn,
-    )
+    return snow_tile_response(get_data_root(), z, x, y)
 
 
 @app.get("/api/tiles/snow/{layer}/{z}/{x}/{y}.png")
@@ -84,38 +95,16 @@ def snow_layer_tile(
     z: int,
     x: int,
     y: int,
-    solarMeltIn: float = DEFAULT_SOLAR_MELT_IN,
-    canopyMeltIn: float = DEFAULT_CANOPY_MELT_IN,
-    elevationAdjustIn: float = DEFAULT_ELEVATION_ADJUST_IN,
 ):
-    return snow_tile_response(
-        get_data_root(),
-        z,
-        x,
-        y,
-        layer,
-        solar_melt_in=solarMeltIn,
-        canopy_melt_in=canopyMeltIn,
-        elevation_adjust_in=elevationAdjustIn,
-    )
+    return snow_tile_response(get_data_root(), z, x, y, layer)
 
 
 @app.get("/api/inspect")
 def snow_inspect(
     lat: float,
     lon: float,
-    solarMeltIn: float = DEFAULT_SOLAR_MELT_IN,
-    canopyMeltIn: float = DEFAULT_CANOPY_MELT_IN,
-    elevationAdjustIn: float = DEFAULT_ELEVATION_ADJUST_IN,
 ) -> dict[str, Any]:
-    return inspect_snow_point(
-        get_data_root(),
-        lat,
-        lon,
-        solar_melt_in=solarMeltIn,
-        canopy_melt_in=canopyMeltIn,
-        elevation_adjust_in=elevationAdjustIn,
-    )
+    return inspect_snow_point(get_data_root(), lat, lon)
 
 
 @app.get("/api/debug/inspect")
