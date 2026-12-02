@@ -252,8 +252,8 @@ export function AdminConsole() {
               <section className="space-y-2 border-t border-stone-200 pt-4">
                 <h3 className="text-sm font-semibold text-pine">Generate and publish current + forecast</h3>
                 <p className="text-xs text-moraine">Uses saved config versions. The pipeline writes immutable run/frame outputs, validates them, then switches the public publication pointer.</p>
-                {capabilities?.mode === "cloud_run" ? <p className="rounded bg-amber-50 p-2 text-xs text-amber-950">Cloud Run Jobs adapter is not wired. Required env/IAM: {capabilities.cloudRunMissing.join("; ")}</p> : null}
-                <button type="button" disabled={queueing || hasActiveJob || !capabilities?.localReady} onClick={generateAndPublish} className="rounded bg-pine px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{queueing ? "Queueing…" : "Generate and publish now"}</button>
+                {capabilities?.mode === "cloud_run" && !capabilities.cloudRunReady ? <p className="rounded bg-amber-50 p-2 text-xs text-amber-950">Cloud Run Jobs configuration is incomplete: {capabilities.cloudRunMissing.join("; ")}</p> : null}
+                <button type="button" disabled={queueing || hasActiveJob || !(capabilities?.mode === "cloud_run" ? capabilities.cloudRunReady : capabilities?.localReady)} onClick={generateAndPublish} className="rounded bg-pine px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{queueing ? "Queueing…" : "Generate and publish now"}</button>
                 {!capabilities?.localReady && capabilities?.mode !== "cloud_run" ? <p className="text-xs text-red-700">Local pipeline executable is not configured or available.</p> : null}
                 <JobHistory jobs={jobs} />
               </section>

@@ -622,8 +622,8 @@ def admin_job_capabilities(_admin: None = Depends(require_admin)) -> dict[str, A
         missing.append("CLOUD_RUN_PROJECT")
     if not os.getenv("CLOUD_RUN_REGION"):
         missing.append("CLOUD_RUN_REGION")
-    if not os.getenv("CLOUD_RUN_JOB"):
-        missing.append("CLOUD_RUN_JOB")
+    if not os.getenv("SNOW_MELT_ADMIN_JOB_NAME"):
+        missing.append("SNOW_MELT_ADMIN_JOB_NAME")
     if not os.getenv("SNOW_MELT_GCS_CONTROL_BUCKET"):
         missing.append("SNOW_MELT_GCS_CONTROL_BUCKET")
     cloud_ready = mode == "cloud_run" and not missing
@@ -669,7 +669,7 @@ def queue_recalculation(_admin: None = Depends(require_admin)) -> dict[str, Any]
                 if not acquire_job_lock(job_id):
                     raise HTTPException(status_code=409, detail="A scheduled or on-demand publish job is already active")
                 _write_job(job)
-                operation = invoke_fixed_job(os.getenv("CLOUD_RUN_JOB", "").strip())
+                operation = invoke_fixed_job(os.getenv("SNOW_MELT_ADMIN_JOB_NAME", "").strip())
                 latest_job = json.loads((_jobs_dir() / f"{job_id}.json").read_text(encoding="utf-8"))
                 latest_job["cloud_run_operation"] = operation["name"]
                 job = latest_job

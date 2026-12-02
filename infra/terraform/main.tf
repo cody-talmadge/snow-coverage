@@ -137,7 +137,6 @@ resource "google_cloud_run_v2_job" "admin" {
   depends_on   = [google_project_service.required]
   name         = local.admin_job_name
   location     = var.region
-  launch_stage = "BETA"
 
   template {
     task_count  = 1
@@ -233,7 +232,6 @@ resource "google_cloud_run_v2_job" "scheduled" {
   depends_on   = [google_project_service.required]
   name         = local.cron_job_name
   location     = var.region
-  launch_stage = "BETA"
 
   template {
     task_count  = 1
@@ -377,7 +375,7 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.region
       }
       env {
-        name  = "CLOUD_RUN_JOB"
+        name  = "SNOW_MELT_ADMIN_JOB_NAME"
         value = google_cloud_run_v2_job.admin.name
       }
       env {
