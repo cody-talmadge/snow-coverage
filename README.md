@@ -45,7 +45,7 @@ The web app runs at `http://localhost:5173` and the API at `http://127.0.0.1:800
 - `API_ADMIN_COOKIE_SECURE`: defaults to `true`; set to `false` only for local HTTP development.
 - `SNOW_MELT_JOB_MODE`: `local` runs the fixed pipeline publish task; `cloud_run` submits the fixed Cloud Run Job after the GCP settings and IAM are configured.
 - `API_CONTROL_ROOT`: optional directory or mounted control bucket for immutable settings versions and job history; defaults to `API_DATA_ROOT`.
-- `CLOUD_RUN_PROJECT`, `CLOUD_RUN_REGION`, `CLOUD_RUN_JOB`, `SNOW_MELT_GCS_DATA_BUCKET`, `SNOW_MELT_GCS_CONTROL_BUCKET`: server-side Cloud Run Job and storage settings; never expose these as `VITE_*` variables.
+- `CLOUD_RUN_PROJECT`, `CLOUD_RUN_REGION`, `SNOW_MELT_ADMIN_JOB_NAME`, `SNOW_MELT_GCS_DATA_BUCKET`, `SNOW_MELT_GCS_CONTROL_BUCKET`: server-side Cloud Run Job and storage settings; never expose these as `VITE_*` variables.
 - `SNOW_MELT_PIPELINE_PYTHON`: optional absolute server-side path to the pipeline virtualenv Python executable.
 - `SNOW_MELT_NWS_USER_AGENT`: user-agent string for NWS forecast requests.
 - `SNOW_MELT_DEM_PATH`, `SNOW_MELT_CANOPY_PATH`, `SNOW_MELT_TRANSPORT_PATH`: optional local input overrides for static ingestion.
