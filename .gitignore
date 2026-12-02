@@ -33,3 +33,6 @@ data/admin/
 .terraform/
 infra/terraform/terraform.tfvars
 infra/terraform/*.auto.tfvars
+gha-creds-*.json
+*.tfplan
+deployment-plan.json
