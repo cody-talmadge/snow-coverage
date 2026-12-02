@@ -4,6 +4,9 @@
   "lapse_rate_c_per_km": 6.5,
   "snow_to_liquid_ratio": 10.0,
   "temperature_index_melt_mm_swe_per_c_day": 3.0,
+  "solar_melt_increase": 0.0,
+  "south_facing_melt_increase": 0.0,
+  "canopy_melt_reduction": 0.0,
   "frame_interval_hours": 12,
   "forecast_horizon_hours": 168
 }

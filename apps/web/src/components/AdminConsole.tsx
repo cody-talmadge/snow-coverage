@@ -15,6 +15,9 @@ const forecastFields = [
   { key: "lapse_rate_c_per_km", label: "Temperature lapse rate", unit: "°C / km", min: 0, max: 12, step: 0.1 },
   { key: "snow_to_liquid_ratio", label: "Snow to liquid ratio", unit: "cm snow / cm liquid", min: 1, max: 30, step: 0.5 },
   { key: "temperature_index_melt_mm_swe_per_c_day", label: "Temperature-index melt", unit: "mm SWE / °C / day", min: 0, max: 20, step: 0.1 },
+  { key: "solar_melt_increase", label: "Solar exposure melt increase", unit: "maximum fraction", min: 0, max: 1, step: 0.05 },
+  { key: "south_facing_melt_increase", label: "South-facing melt increase", unit: "maximum fraction", min: 0, max: 1, step: 0.05 },
+  { key: "canopy_melt_reduction", label: "Canopy melt reduction", unit: "maximum fraction", min: 0, max: 1, step: 0.05 },
   { key: "frame_interval_hours", label: "Frame interval", unit: "hours", min: 1, max: 24, step: 1 },
   { key: "forecast_horizon_hours", label: "Forecast horizon", unit: "hours", min: 1, max: 168, step: 1 }
 ] as const;
@@ -126,6 +129,9 @@ export function AdminConsole() {
         lapse_rate_c_per_km: forecastConfig.lapse_rate_c_per_km,
         snow_to_liquid_ratio: forecastConfig.snow_to_liquid_ratio,
         temperature_index_melt_mm_swe_per_c_day: forecastConfig.temperature_index_melt_mm_swe_per_c_day,
+        solar_melt_increase: forecastConfig.solar_melt_increase,
+        south_facing_melt_increase: forecastConfig.south_facing_melt_increase,
+        canopy_melt_reduction: forecastConfig.canopy_melt_reduction,
         frame_interval_hours: forecastConfig.frame_interval_hours,
         forecast_horizon_hours: forecastConfig.forecast_horizon_hours
       });
@@ -246,6 +252,7 @@ export function AdminConsole() {
                 <div className="flex items-baseline justify-between"><h3 className="text-sm font-semibold text-pine">Forecast config</h3><span className="text-xs text-moraine">{forecastConfig.version}</span></div>
                 <p className="text-xs text-moraine">Saved separately from current snow settings. One generation creates frame 0 plus up to 14 future frames.</p>
                 {forecastFields.map((field) => <NumberSetting key={field.key} label={field.label} unit={field.unit} min={field.min} max={field.max} step={field.step} value={Number(forecastConfig[field.key])} onChange={(value) => updateForecast(field.key, value)} />)}
+                <p className="text-xs text-moraine">Terrain melt settings are fractions: 0.2 means up to a 20% increase or reduction. Zero leaves the melt rate unchanged. They apply when the temperature is above freezing.</p>
                 <p className="text-xs text-moraine">Current draft sequence: {frameCount} slider stops including frame 0.</p>
                 <button type="submit" disabled={savingForecast} className="rounded bg-pine px-4 py-2 text-sm font-medium text-white disabled:opacity-50">{savingForecast ? "Saving…" : "Save forecast config version"}</button>
               </form> : null}
