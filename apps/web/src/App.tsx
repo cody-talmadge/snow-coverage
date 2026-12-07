@@ -83,6 +83,7 @@ export function App() {
   const [forecastRefresh, setForecastRefresh] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [advanceDue, setAdvanceDue] = useState(false);
   const [tileStatus, setTileStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [inspect, setInspect] = useState<SnowInspectResult | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
@@ -152,13 +153,18 @@ export function App() {
   const onTileStatus = useCallback((status: "loading" | "loaded" | "error") => setTileStatus(status), []);
 
   useEffect(() => {
-    if (!playing || usableSnapshots.length < 2 || tileStatus !== "loaded") return;
+    if (!playing || usableSnapshots.length < 2) return;
     if (selectedIndex >= usableSnapshots.length - 1) { setPlaying(false); return; }
-    const timer = window.setTimeout(() => {
-      setSelectedIndex((index) => index + 1);
-    }, 1800);
+    setAdvanceDue(false);
+    const timer = window.setTimeout(() => setAdvanceDue(true), 1000);
     return () => window.clearTimeout(timer);
-  }, [playing, selectedIndex, usableSnapshots.length, tileStatus]);
+  }, [playing, selectedIndex, usableSnapshots.length]);
+
+  useEffect(() => {
+    if (!playing || !advanceDue || tileStatus !== "loaded") return;
+    setAdvanceDue(false);
+    setSelectedIndex((index) => index + 1);
+  }, [playing, advanceDue, tileStatus]);
 
   const handleInspect = useCallback((lat: number, lon: number) => {
     setInspectLoading(true);
