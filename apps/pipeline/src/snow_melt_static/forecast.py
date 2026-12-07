@@ -630,6 +630,21 @@ def _series_accumulation_mm(
     return total
 
 
+def _terrain_melt_factor(solar, southness, canopy, config):
+    """Scale positive-temperature melt; missing terrain data is neutral."""
+    solar = np.where(np.isfinite(solar) & (solar != NODATA_FLOAT), np.clip(solar, 0, 1), 0)
+    southness = np.where(
+        np.isfinite(southness) & (southness != NODATA_FLOAT), np.clip(southness, 0, 1), 0
+    )
+    canopy = np.where(
+        np.isfinite(canopy) & (canopy != NODATA_BYTE), np.clip(canopy / 100, 0, 1), 0
+    )
+    return (
+        1 + solar * float(config.get("solar_melt_increase", 0))
+        + southness * float(config.get("south_facing_melt_increase", 0))
+    ) * (1 - canopy * float(config.get("canopy_melt_reduction", 0)))
+
+
 def _write_forecast_frames(
     current_dir: Path,
     sequence_dir: Path,
@@ -647,7 +662,14 @@ def _write_forecast_frames(
         swe = ds.read(1).astype("float32")
     with rasterio.open(static_dir / "elevation_30m.tif") as ds:
         elevation = ds.read(1).astype("float32")
+    with rasterio.open(static_dir / "solar_exposure_30m.tif") as ds:
+        solar = ds.read(1).astype("float32")
+    with rasterio.open(static_dir / "southness_30m.tif") as ds:
+        southness = ds.read(1).astype("float32")
+    with rasterio.open(static_dir / "canopy_30m.tif") as ds:
+        canopy = ds.read(1).astype("float32")
     valid = (depth != NODATA_FLOAT) & (swe != NODATA_FLOAT) & (elevation != NODATA_FLOAT)
+    melt_factor = _terrain_melt_factor(solar, southness, canopy, forecast_config)
     frame_records = []
     _write_forecast_raster(
         sequence_dir / "frame_00_depth_cm.tif", depth, profile, "float32", NODATA_FLOAT
@@ -696,6 +718,7 @@ def _write_forecast_frames(
         melt_water_cm = (
             np.maximum(local_temperature, 0)
             * float(forecast_config["temperature_index_melt_mm_swe_per_c_day"])
+            * melt_factor
             * interval_days
             / 10
         )

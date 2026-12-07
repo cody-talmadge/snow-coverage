@@ -64,6 +64,9 @@ class ForecastConfigInput(BaseModel):
     lapse_rate_c_per_km: float = Field(ge=0, le=12)
     snow_to_liquid_ratio: float = Field(ge=1, le=30)
     temperature_index_melt_mm_swe_per_c_day: float = Field(ge=0, le=20)
+    solar_melt_increase: float = Field(default=0, ge=0, le=1)
+    south_facing_melt_increase: float = Field(default=0, ge=0, le=1)
+    canopy_melt_reduction: float = Field(default=0, ge=0, le=1)
     frame_interval_hours: int = Field(ge=1, le=24)
     forecast_horizon_hours: int = Field(ge=1, le=168)
 
@@ -218,7 +221,7 @@ def _current_forecast_config() -> dict[str, Any]:
     config = json.loads((directory / f"{version}.json").read_text(encoding="utf-8"))
     if config.get("version") != version:
         raise HTTPException(status_code=500, detail="Latest forecast configuration is invalid")
-    return config
+    return {**_default_forecast_config(), **config}
 
 
 def _safe_manifest_path(run_dir: Path) -> Path | None:

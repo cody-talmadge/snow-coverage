@@ -20,6 +20,9 @@ export type ForecastConfig = {
   lapse_rate_c_per_km: number;
   snow_to_liquid_ratio: number;
   temperature_index_melt_mm_swe_per_c_day: number;
+  solar_melt_increase: number;
+  south_facing_melt_increase: number;
+  canopy_melt_reduction: number;
   frame_interval_hours: number;
   forecast_horizon_hours: number;
   saved_at?: string;
