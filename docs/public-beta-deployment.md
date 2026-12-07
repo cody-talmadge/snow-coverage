@@ -37,7 +37,7 @@ These static inputs are intentionally not in the twice-daily pipeline. Canopy, e
 
 Copy `infra/terraform/terraform.tfvars.example` to `infra/terraform/terraform.tfvars`, fill the project ID, deployment service account email, NWS contact, Cloudflare Access values, exact frontend origin, and image tags. Do not commit the filled tfvars file. Configure the state backend with the bucket created above by adding a `backend "gcs"` block to a local-only backend file or by running `terraform init -backend-config="bucket=..."`; keep the bucket name out of shared state configuration if it is private infrastructure metadata.
 
-Initialize and apply the resource foundation first (repository, buckets, service accounts, IAM, and Secret Manager secret containers). The deployment service account needs permission to update Cloud Scheduler jobs when Terraform updates the schedule. Cloud Scheduler IAM is project-scoped, so Terraform creates a custom role containing only `cloudscheduler.jobs.update` and binds it to the deployment service account. A project IAM administrator must bootstrap that role and binding once; the GitHub deployer intentionally cannot create project roles or IAM bindings. Since the Cloud Run resources need pushed image tags and secret versions, first apply only the foundations as a project IAM administrator:
+Initialize and apply the resource foundation first (repository, buckets, service accounts, IAM, and Secret Manager secret containers). The deployment service account needs permission to update Cloud Scheduler jobs and to attach the scheduler service account when Terraform updates the job. Cloud Scheduler IAM is project-scoped, so Terraform creates a custom role containing only `cloudscheduler.jobs.update` and binds it to the deployment service account. It also grants `roles/iam.serviceAccountUser` on only the scheduler service account. A project IAM administrator must bootstrap these grants once; the GitHub deployer intentionally cannot create project roles or IAM bindings. Since the Cloud Run resources need pushed image tags and secret versions, first apply only the foundations as a project IAM administrator:
 
 ```sh
 cd infra/terraform
@@ -50,10 +50,11 @@ terraform apply -target=google_project_service.required \
   -target=google_service_account.api -target=google_service_account.worker \
   -target=google_service_account.scheduler \
   -target=google_project_iam_custom_role.deployer_scheduler_job_updater \
-  -target=google_project_iam_member.deployer_scheduler_job_updater
+  -target=google_project_iam_member.deployer_scheduler_job_updater \
+  -target=google_service_account_iam_member.deployer_can_act_as_scheduler
 ```
 
-This grant applies across the project because Cloud Scheduler does not support per-job IAM. Its single permission lets the deployer update any Cloud Scheduler job in the project; keep this project limited to trusted jobs and review this scope before applying. The normal backend workflow continues to reject IAM changes. After an administrator has applied the role and binding into the shared Terraform state, the workflow can update the scheduler job as part of a deployment.
+The custom role grant applies across the project because Cloud Scheduler does not support per-job IAM. Its single permission lets the deployer update any Cloud Scheduler job in the project; keep this project limited to trusted jobs and review this scope before applying. The `roles/iam.serviceAccountUser` grant is scoped to the scheduler service account. The normal backend workflow continues to reject IAM changes. After an administrator has applied all three grants into the shared Terraform state, the workflow can update the scheduler job as part of a deployment.
 
 Add secret versions through the local CLI, not Terraform variables/state. Use a password manager to generate and store the admin password, save it to a temporary local file, and submit it to Secret Manager. The API and session secret must meet the documented minimum lengths.
 
