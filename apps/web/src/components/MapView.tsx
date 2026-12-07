@@ -8,7 +8,7 @@ type MapViewProps = {
   onTileStatus?: (status: "loading" | "loaded" | "error") => void;
 };
 
-const SNOW_LAYER_OPACITY = 0.72;
+const SNOW_LAYER_OPACITY = 1;
 
 type SnowLayerRef = {
   sourceId: string;

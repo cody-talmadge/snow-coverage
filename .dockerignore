@@ -16,3 +16,5 @@ data
 *.tar
 *.zip
 *.gpkg
+gha-creds-*.json
+**/gha-creds-*.json
