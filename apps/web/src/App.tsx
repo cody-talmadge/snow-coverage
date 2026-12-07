@@ -12,6 +12,14 @@ import {
   type SnowLayer
 } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
+import { sampleSnowTile } from "./lib/snowTileColor";
+
+const SNOW_DEPTH_BANDS = [
+  { label: "<1", color: "#9fe8f3" }, { label: "1–2", color: "#5dc1eb" },
+  { label: "2–3", color: "#4491e4" }, { label: "3–6", color: "#5767da" },
+  { label: "6–12", color: "#844bcb" }, { label: "12–24", color: "#b539b2" },
+  { label: "24–60", color: "#d02d82" }, { label: "60+", color: "#951f4f" }
+];
 
 function formatTime(value: string | null | undefined, options: Intl.DateTimeFormatOptions = {}) {
   if (!value || !Number.isFinite(Date.parse(value))) return "Time unavailable";
@@ -20,18 +28,33 @@ function formatTime(value: string | null | undefined, options: Intl.DateTimeForm
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    timeZone: "America/Los_Angeles",
+    timeZoneName: "short",
     ...options
   }).format(new Date(value));
 }
 
 function getValidSnapshots(forecast: ForecastMetadata | null): ForecastSnapshot[] {
   if (!forecast?.available || !Array.isArray(forecast.snapshots)) return [];
-  return forecast.snapshots
+  const snapshots = forecast.snapshots
     .filter((snapshot) =>
       Number.isInteger(snapshot.step) && snapshot.step >= 0 && Boolean(snapshot.tileUrl) &&
       (snapshot.step === 0 || Boolean(snapshot.validTime && Number.isFinite(Date.parse(snapshot.validTime))))
     )
     .sort((a, b) => a.step - b.step);
+  const initial = snapshots.find((snapshot) => snapshot.step === 0);
+  const start = Date.parse(initial?.validTime ?? "");
+  const weatherStart = Date.parse(forecast.weatherStartTime ?? "");
+  const interval = (forecast.frameIntervalHours ?? 0) * 3_600_000;
+  if (!initial || !Number.isFinite(start) || !Number.isFinite(weatherStart) || interval <= 0) return snapshots;
+  const held: ForecastSnapshot[] = [];
+  const firstForecast = snapshots.find((snapshot) => snapshot.step > 0);
+  const end = Math.min(weatherStart, firstForecast?.validTime ? Date.parse(firstForecast.validTime) : weatherStart);
+  for (let time = start + interval; time <= end && held.length < 100; time += interval) {
+    if (time === Date.parse(firstForecast?.validTime ?? "")) break;
+    held.push({ ...initial, validTime: new Date(time).toISOString(), label: "Unchanged SNODAS estimate", held: true });
+  }
+  return [initial, ...held, ...snapshots.filter((snapshot) => snapshot !== initial)];
 }
 
 function isForecastStale(forecast: ForecastMetadata | null, metadata: ModelMetadata | null) {
@@ -50,16 +73,6 @@ function formatHorizon(snapshot: ForecastSnapshot, snapshots: ForecastSnapshot[]
   return Number.isFinite(hours) && hours > 0 ? `+${hours} hours` : snapshot.label || "Forecast";
 }
 
-function returnedHorizonLabel(snapshots: ForecastSnapshot[]) {
-  const current = snapshots.find((item) => item.step === 0);
-  const last = snapshots[snapshots.length - 1];
-  if (!current?.validTime || !last?.validTime || last.step === 0) return "Latest returned frame";
-  const hours = Math.max(0, Math.round((Date.parse(last.validTime) - Date.parse(current.validTime)) / 3_600_000));
-  if (!hours) return "Latest returned frame";
-  if (hours % 24 === 0) return `+${hours / 24} day${hours === 24 ? "" : "s"}`;
-  return `+${hours} hours`;
-}
-
 export function App() {
   const [metadata, setMetadata] = useState<ModelMetadata | null>(null);
   const [metadataLoading, setMetadataLoading] = useState(true);
@@ -74,6 +87,8 @@ export function App() {
   const [inspect, setInspect] = useState<SnowInspectResult | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
   const [inspectError, setInspectError] = useState(false);
+  const [hoverLocation, setHoverLocation] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
+  const [activeBand, setActiveBand] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -122,23 +137,28 @@ export function App() {
   const usableSnapshots = stale ? [] : snapshots;
   const selectedSnapshot = usableSnapshots[selectedIndex] ?? null;
   const hasForecastFrames = usableSnapshots.some((snapshot) => snapshot.step > 0);
-  const showingForecast = Boolean(selectedSnapshot && selectedSnapshot.step > 0);
-  const depthRangeLabel = `0–${modeledLayer?.valueRange?.[1] ?? 635} ${modeledLayer?.units ?? "cm"}`;
+  const showingHeld = Boolean(selectedSnapshot?.held);
+  const sourceTime = (!stale && forecast?.sourceValidTime) || metadata?.sources.find((source) => source.name === "NOHRSC Snow Depth")?.timestamp;
+  const estimateLabel = sourceTime ? "SNODAS estimate" : "Current estimate";
   const snowTileUrl = selectedSnapshot?.step === 0
     ? currentTileUrl
     : selectedSnapshot
       ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
       : currentTileUrl;
+  const nextSnapshot = usableSnapshots[selectedIndex + 1];
+  const nextSnowTileUrl = nextSnapshot
+    ? nextSnapshot.step === 0 ? currentTileUrl : withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
+    : null;
   const onTileStatus = useCallback((status: "loading" | "loaded" | "error") => setTileStatus(status), []);
 
   useEffect(() => {
-    if (!playing || usableSnapshots.length < 2) return;
+    if (!playing || usableSnapshots.length < 2 || tileStatus !== "loaded") return;
     if (selectedIndex >= usableSnapshots.length - 1) { setPlaying(false); return; }
-    const timer = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       setSelectedIndex((index) => index + 1);
     }, 1800);
-    return () => window.clearInterval(timer);
-  }, [playing, selectedIndex, usableSnapshots.length]);
+    return () => window.clearTimeout(timer);
+  }, [playing, selectedIndex, usableSnapshots.length, tileStatus]);
 
   const handleInspect = useCallback((lat: number, lon: number) => {
     setInspectLoading(true);
@@ -148,146 +168,85 @@ export function App() {
       .catch(() => setInspectError(true))
       .finally(() => setInspectLoading(false));
   }, []);
+  const handleHover = useCallback((location: { lat: number; lon: number; zoom: number } | null) => {
+    if (!location) setActiveBand(null);
+    setHoverLocation(location);
+  }, []);
+
+  useEffect(() => {
+    if (!hoverLocation || !snowTileUrl || tileStatus !== "loaded") {
+      setActiveBand(null);
+      return;
+    }
+    let cancelled = false;
+    void sampleSnowTile(snowTileUrl, hoverLocation.lat, hoverLocation.lon, hoverLocation.zoom)
+      .then((band) => { if (!cancelled) setActiveBand(band); });
+    return () => { cancelled = true; };
+  }, [hoverLocation, snowTileUrl, tileStatus]);
 
   const selectIndex = (index: number) => {
     setSelectedIndex(Math.min(Math.max(index, 0), Math.max(usableSnapshots.length - 1, 0)));
-    setTileStatus("loading");
   };
 
   const sliderValueText = selectedSnapshot
-    ? `${selectedSnapshot.step === 0 ? "Current snow estimate" : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? metadata?.runTimestamp)}`
+    ? `${showingHeld ? "Unchanged SNODAS estimate" : selectedSnapshot.step === 0 ? estimateLabel : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? sourceTime ?? metadata?.runTimestamp)}`
     : "Current snow estimate; no forecast frames available";
 
   return (
     <main className="relative h-full min-h-[34rem] w-full overflow-hidden bg-snow">
-      <MapView snowTileUrl={snowTileUrl} onInspect={handleInspect} onTileStatus={onTileStatus} />
+      <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} />
       <AdminConsole />
 
-      <header className="absolute left-3 top-3 z-10 max-w-[calc(100vw-6rem)] rounded-2xl border border-white/80 bg-white/95 px-4 py-3 shadow-lg backdrop-blur sm:left-5 sm:top-5 sm:max-w-sm">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-forest">Mt. Hood · Oregon</p>
-        <h1 className="mt-1 text-lg font-semibold leading-tight text-pine sm:text-xl">Snow coverage</h1>
-        <p className="mt-1 text-xs text-moraine">
-          {metadataLoading ? "Loading latest snow run…" : metadataError ? "Current snow status unavailable" : metadata?.runTimestamp ? `Current run · ${formatTime(metadata.runTimestamp)}` : "No current snow run available"}
-        </p>
+      <header className="snow-map-header absolute left-3 top-3 z-10 rounded-2xl px-4 py-3 sm:left-5 sm:top-5">
+        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
+        <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow coverage</h1>
       </header>
 
-      <div className="absolute right-3 top-3 z-10 hidden rounded-full border border-white/80 bg-white/95 px-3 py-2 text-[11px] font-semibold text-pine shadow-lg backdrop-blur sm:right-5 sm:top-5 sm:block">
-        <span className={`mr-2 inline-block h-2 w-2 rounded-full ${showingForecast ? "bg-amber-500" : "bg-sky-600"}`} aria-hidden="true" />
-        {showingForecast ? "FORECAST ESTIMATE" : "CURRENT ESTIMATE"}
-      </div>
-
-      <section aria-label="Snow map controls" className="absolute inset-x-3 bottom-3 z-10 mx-auto max-h-[58vh] max-w-5xl overflow-y-auto rounded-2xl border border-white/80 bg-white/95 p-4 shadow-2xl backdrop-blur sm:inset-x-5 sm:bottom-5 sm:p-5">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${showingForecast ? "bg-amber-100 text-amber-900" : "bg-sky-100 text-sky-900"}`}>
-                {showingForecast ? "Projected snow cover" : "Latest current snow"}
-              </span>
-              {selectedSnapshot ? <span className="text-xs text-moraine">{selectedSnapshot.label || formatHorizon(selectedSnapshot, usableSnapshots)}</span> : null}
-            </div>
-            <p className="mt-2 text-base font-semibold text-pine sm:text-lg" aria-live="polite">
-              {selectedSnapshot?.validTime
-                ? formatTime(selectedSnapshot.validTime, { weekday: "short", year: "numeric" })
-                : `Valid time · ${formatTime(metadata?.runTimestamp, { weekday: "short", year: "numeric" })}`}
-            </p>
-            <p className="mt-0.5 text-xs text-moraine">
-              {showingForecast
-                ? `Projected valid time · issued ${formatTime(forecast?.issueTime)}`
-                : `Model run · ${formatTime(metadata?.runTimestamp)}`}
-            </p>
-          </div>
-
-          <div className="flex min-w-0 items-center gap-2 sm:justify-end">
-            <span className="mr-1 hidden text-xs text-moraine sm:inline">Snow depth</span>
-            <div className="h-2 w-24 rounded-full snow-depth-legend sm:w-32" aria-hidden="true" />
-            <span className="text-[11px] text-moraine">{depthRangeLabel}</span>
-          </div>
+      {inspectLoading || inspectError || inspect ? (
+        <div className="absolute bottom-44 left-3 z-10 max-w-xs rounded-xl bg-white/95 p-3 text-xs text-pine shadow-lg sm:left-5" aria-live="polite">
+          <div className="flex items-center justify-between gap-4"><strong>Point inspection</strong><button type="button" aria-label="Close point inspection" onClick={() => { setInspect(null); setInspectError(false); setInspectLoading(false); }}>✕</button></div>
+          {inspectLoading ? <p className="mt-2">Loading point values…</p> : null}
+          {inspectError ? <p className="mt-2 text-rose-800">Point values could not be loaded.</p> : null}
+          {inspect ? <><div className="mt-1 text-[11px] text-moraine">{inspect.lat.toFixed(4)}°, {inspect.lon.toFixed(4)}° · {formatFeetFromMeters(inspect.terrain.elevationM)} · current model</div><SnowInspectValues inspect={inspect} /></> : null}
         </div>
+      ) : null}
 
-        <div className="mt-4 border-t border-stone-200 pt-3">
-          {usableSnapshots.length > 1 ? (
-            <>
-              <div className="flex items-center justify-between gap-3">
-                <label htmlFor="snow-time-slider" className="text-xs font-semibold text-pine">Time across snow-cover runs</label>
-                <span className="text-[11px] tabular-nums text-moraine">{usableSnapshots.length} available {usableSnapshots.length === 1 ? "frame" : "frames"}</span>
+      <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
+        {usableSnapshots.length > 1 ? (
+          <div className="flex items-center gap-3">
+            <button type="button" className="snow-play" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {
+              if (selectedIndex >= usableSnapshots.length - 1) setSelectedIndex(0);
+              setPlaying(!playing);
+            }} disabled={!hasForecastFrames}>{playing ? <span aria-hidden="true">Ⅱ</span> : <span aria-hidden="true" className="snow-play-icon">▶</span>}</button>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 text-xs font-semibold"><span className="text-white/65">Snow</span><span aria-hidden="true" className="text-white/30">·</span><span className="tabular-nums text-sky-200" aria-live="polite">{formatTime(selectedSnapshot?.validTime ?? sourceTime ?? metadata?.runTimestamp, { weekday: "short" })}</span></div>
+              <div className="snow-slider-wrap">
+                <input id="snow-time-slider" aria-label="Snow coverage time" aria-valuetext={sliderValueText} type="range" min={0} max={usableSnapshots.length - 1} step={1} value={selectedIndex} onChange={(event) => { setPlaying(false); selectIndex(Number(event.target.value)); }} className="snow-time-slider" />
+                <div className="snow-ticks" aria-label="Available times">
+                  {usableSnapshots.map((snapshot, index) => <button key={`${snapshot.validTime}-${index}`} type="button" tabIndex={-1} className={`snow-tick ${index === selectedIndex ? "is-selected" : ""}`} title={formatTime(snapshot.validTime, { weekday: "short" })} aria-label={`Show ${formatTime(snapshot.validTime, { weekday: "short" })}`} onClick={() => { setPlaying(false); selectIndex(index); }} />)}
+                </div>
               </div>
-              <div className="mt-2 flex items-center gap-3">
-                <button type="button" className="timeline-button" aria-label="Previous available time" title="Previous available time" disabled={selectedIndex === 0} onClick={() => { setPlaying(false); selectIndex(selectedIndex - 1); }}>‹</button>
-                <input
-                  id="snow-time-slider"
-                  aria-label="Snow coverage time"
-                  aria-valuetext={sliderValueText}
-                  type="range"
-                  min={0}
-                  max={usableSnapshots.length - 1}
-                  step={1}
-                  value={selectedIndex}
-                  onChange={(event) => { setPlaying(false); selectIndex(Number(event.target.value)); }}
-                  className="snow-time-slider min-w-0 flex-1"
-                />
-                <button type="button" className="timeline-button" aria-label="Next available time" title="Next available time" disabled={selectedIndex >= usableSnapshots.length - 1} onClick={() => { setPlaying(false); selectIndex(selectedIndex + 1); }}>›</button>
-                {hasForecastFrames ? (
-                  <button type="button" className="play-button" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {
-                    if (selectedIndex >= usableSnapshots.length - 1) setSelectedIndex(0);
-                    setPlaying(!playing);
-                  }}>{playing ? "Pause" : "Play"}</button>
-                ) : null}
+            </div>
+            <details className="snow-info">
+              <summary aria-label="About this map" title="About this map">i</summary>
+              <div className="snow-info-panel">
+                <strong>About this map</strong>
+                <p>Snow depth is an experimental estimate, not safety, avalanche, road, or route guidance.</p>
+                {forecast?.gapAssumption && forecast.sourceValidTime && forecast.weatherStartTime ? <p>Snow is held unchanged from {formatTime(forecast.sourceValidTime)} until forecast weather begins at {formatTime(forecast.weatherStartTime)}.</p> : null}
+                <p>Model processed: {formatTime(metadata?.runTimestamp)}</p>
               </div>
-              <div className="mt-1 flex justify-between pl-10 pr-10 text-[10px] text-moraine"><span>{usableSnapshots[0]?.step === 0 ? "Current" : usableSnapshots[0]?.label || "First available"}</span><span>{returnedHorizonLabel(usableSnapshots)}</span></div>
-            </>
-          ) : (
-            <div role="status" className="rounded-lg bg-stone-50 px-3 py-2 text-xs text-moraine">
-              {metadataLoading || forecastLoading
-                ? "Loading current snow and forecast availability…"
-                : metadataError
-                  ? "Current snow data could not be loaded. Try again later."
-                  : !metadata?.runTimestamp
-                    ? "No current snow run is available yet. The map will show snow coverage when a run is published."
-                    : forecastError
-                      ? <span>Forecast times could not be loaded. Showing the latest current snow estimate. <button type="button" className="font-semibold underline" onClick={() => setForecastRefresh((value) => value + 1)}>Retry</button></span>
-                      : stale
-                        ? `Forecast is out of date${forecast?.status ? `: ${forecast.status}` : ""}. Showing current snow only.`
-                        : forecast?.available
-                          ? "No valid forecast time frames are available. Showing current snow only."
-                          : `Forecast unavailable: ${forecast?.status ?? "No forecast run available"}. Showing current snow only.`}
-            </div>
-          )}
-        </div>
-
-        <div className="mt-3 flex flex-col gap-1 text-[11px] leading-relaxed text-moraine sm:flex-row sm:items-start sm:justify-between sm:gap-5">
-          <p aria-live="polite" className="min-h-4">
-            {tileStatus === "loading" ? "Loading map layer…" : tileStatus === "error" ? "This snow layer could not load. Try selecting another time or reload." : ""}
-            {showingForecast && forecast?.issueTime ? ` Forecast issued ${formatTime(forecast.issueTime)}.` : ""}
-          </p>
-          <p className="sm:max-w-[28rem] sm:text-right">
-            {showingForecast ? "Experimental, unvalidated projected snow-cover estimate; low confidence. Not official weather, avalanche, road, or route guidance." : "Snow depth is an estimate, not safety, avalanche, road, or route guidance."}
-          </p>
-        </div>
-
-        {inspectLoading || inspectError || inspect ? (
-          <div className="mt-3 border-t border-stone-200 pt-3" aria-live="polite">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold text-pine">Point inspection · current model</h2>
-              {showingForecast ? <span className="text-[10px] text-moraine">Point values are from the current run</span> : null}
-            </div>
-            {inspectLoading ? <p className="mt-2 text-xs text-moraine">Loading point values…</p> : null}
-            {inspectError ? <p className="mt-2 text-xs text-rose-800">Point values could not be loaded. Click the map to try again.</p> : null}
-            {inspect ? <><div className="mt-1 text-[11px] text-moraine">{inspect.lat.toFixed(4)}°, {inspect.lon.toFixed(4)}° · {formatFeetFromMeters(inspect.terrain.elevationM)}</div><SnowInspectValues inspect={inspect} /></> : null}
+            </details>
           </div>
-        ) : null}
-
-        <details className="mt-3 border-t border-stone-200 pt-2 text-[11px] text-moraine">
-          <summary className="cursor-pointer font-medium text-pine focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700">Data details</summary>
-          <div className="mt-2 grid gap-1 sm:grid-cols-2">
-            <p>Current model run: {formatTime(metadata?.runTimestamp)}</p>
-            <p>Forecast issue time: {formatTime(forecast?.issueTime)}</p>
-            <p>Weather inputs updated: {formatTime(forecast?.inputUpdateTime)}</p>
-            <p>Forecast frames: {usableSnapshots.length} returned and usable</p>
-            {forecast?.sourceUrl ? <p>Source: <a className="underline" href={forecast.sourceUrl} target="_blank" rel="noreferrer">{forecast.source ?? "Forecast source"}</a></p> : null}
-            {forecast?.confidence ? <p>Confidence: {forecast.confidence}</p> : null}
-            {forecast?.status ? <p>Status: {forecast.status}</p> : null}
+        ) : (
+          <div role="status" className="text-xs text-white/80">
+            {metadataLoading || forecastLoading ? "Loading snow data…" : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale ? "Forecast unavailable. Showing the latest estimate." : "Showing the latest snow estimate."}
           </div>
-        </details>
+        )}
+        {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
+        <div className="snow-legend" role="img" aria-label="Snow depth ranges in inches: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent.">
+          <div className="snow-legend-heading"><span>Snow depth</span><span>inches</span></div>
+          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: band.color }} /><small>{band.label}</small></div>)}</div>
+        </div>
       </section>
     </main>
   );

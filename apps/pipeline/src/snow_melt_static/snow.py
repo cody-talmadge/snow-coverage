@@ -56,10 +56,14 @@ def run_snow_model(
     model_config = load_model_config()
     retrieval_timestamp = utc_now()
     source_mode = "local"
+    source_timestamp = None
+    source_url = None
     if snow_depth_path is None or swe_path is None:
         if requested_date is not None:
             raise ValueError("Explicit-date runs require --snow-depth-path and --swe-path")
-        snow_depth_path, swe_path = download_latest_nohrsc(region, retrieval_timestamp)
+        snow_depth_path, swe_path, source_timestamp, source_url = download_latest_nohrsc(
+            region, retrieval_timestamp
+        )
         source_mode = "nsidc-snodas-latest"
 
     run_timestamp = utc_now()
@@ -101,8 +105,8 @@ def run_snow_model(
             for key, path in required.items()
         },
         "sources": [
-            _source_manifest("NOHRSC Snow Depth", snow_depth_path, retrieval_timestamp),
-            _source_manifest("NOHRSC Snow Water Equivalent", swe_path, retrieval_timestamp),
+            _source_manifest("NOHRSC Snow Depth", snow_depth_path, retrieval_timestamp, source_timestamp, source_url),
+            _source_manifest("NOHRSC Snow Water Equivalent", swe_path, retrieval_timestamp, source_timestamp, source_url),
         ],
         "outputs": {
             name: {
@@ -153,7 +157,9 @@ def run_snow_model(
     return out_dir
 
 
-def download_latest_nohrsc(region: RegionConfig, retrieval_timestamp: str) -> tuple[Path, Path]:
+def download_latest_nohrsc(
+    region: RegionConfig, retrieval_timestamp: str
+) -> tuple[Path, Path, str, str]:
     del region, retrieval_timestamp
     archive_url, archive_date = _latest_snodas_archive_url()
     out_dir = cache_dir() / "nohrsc_snodas" / archive_date
@@ -161,7 +167,11 @@ def download_latest_nohrsc(region: RegionConfig, retrieval_timestamp: str) -> tu
     archive_path = out_dir / f"SNODAS_{archive_date}.tar"
     if not archive_path.exists():
         _download_file(archive_url, archive_path)
-    return _extract_snodas_products(archive_path, out_dir)
+    depth, swe = _extract_snodas_products(archive_path, out_dir)
+    source_timestamp = datetime.strptime(archive_date, "%Y%m%d").replace(
+        hour=6, tzinfo=UTC
+    ).isoformat().replace("+00:00", "Z")
+    return depth, swe, source_timestamp, archive_url
 
 
 def _latest_snodas_archive_url() -> tuple[str, str]:
@@ -400,12 +410,15 @@ def _write_driver_bands(dem_path: Path, output_path: Path, drivers: dict[str, np
             dataset.set_band_description(index, name)
 
 
-def _source_manifest(name: str, path: Path, retrieval_timestamp: str) -> dict[str, Any]:
+def _source_manifest(
+    name: str, path: Path, retrieval_timestamp: str,
+    source_timestamp: str | None, source_url: str | None,
+) -> dict[str, Any]:
     return {
         "name": name,
         "path": str(path),
-        "url": SNODAS_ARCHIVE_BASE,
-        "source_timestamp": None,
+        "url": source_url,
+        "source_timestamp": source_timestamp,
         "retrieval_timestamp": retrieval_timestamp,
         "checksum_sha256": checksum_file(path),
     }

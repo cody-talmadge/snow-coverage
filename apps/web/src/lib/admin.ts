@@ -85,6 +85,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const adminApi = {
+  access: () => request<{ authenticated: boolean }>("/access", { cache: "no-store", redirect: "error" }),
   session: () => request<{ authenticated: boolean }>("/session"),
   login: (password: string) => request<{ authenticated: boolean }>("/login", {
     method: "POST", body: JSON.stringify({ password })

@@ -148,3 +148,37 @@ def test_transport_preview_endpoint_returns_geojson(
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/geo+json")
     assert response.json()["type"] == "FeatureCollection"
+
+
+def test_forecast_metadata_exposes_snapshot_and_unmodeled_gap(monkeypatch, tmp_path) -> None:
+    from snow_melt_api.snow_layers import latest_forecast_metadata
+
+    manifest = {
+        "run_timestamp": "2026-12-06T15:05:00Z",
+        "forecast_sequence": {
+            "source_valid_time": "2026-12-06T06:00:00Z",
+            "weather_start_time": "2026-12-06T15:05:00Z",
+            "unmodeled_gap_seconds": 32700,
+            "gap_assumption": "Snapshot held unchanged until weather starts.",
+            "frame_interval_hours": 12,
+        },
+        "frames": [
+            {"index": 0, "valid_time": "2026-12-06T06:00:00Z"},
+            {"index": 1, "valid_time": "2026-12-06T18:00:00Z"},
+        ],
+    }
+    monkeypatch.setattr(
+        "snow_melt_api.snow_layers.latest_forecast_run", lambda _: (manifest, tmp_path)
+    )
+    result = latest_forecast_metadata(tmp_path)
+    assert result["sourceValidTime"] == "2026-12-06T06:00:00Z"
+    assert result["weatherStartTime"] == "2026-12-06T15:05:00Z"
+    assert result["unmodeledGapSeconds"] == 32700
+    assert result["gapAssumption"] == "Snapshot held unchanged until weather starts."
+    assert result["snapshots"][0]["label"] == "SNODAS estimate"
+    assert result["snapshots"][1]["label"] == "Forecast"
+
+    manifest["forecast_sequence"] = {}
+    result = latest_forecast_metadata(tmp_path)
+    assert result["sourceValidTime"] is None
+    assert result["snapshots"][0]["label"] == "Current"

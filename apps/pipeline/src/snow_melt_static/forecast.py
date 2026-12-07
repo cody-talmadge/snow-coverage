@@ -5,8 +5,9 @@ import os
 import re
 import shutil
 import ssl
+import tempfile
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -15,6 +16,8 @@ import certifi
 import numpy as np
 import rasterio
 from pyproj import Transformer
+from rasterio.transform import from_bounds
+from rasterio.warp import Resampling, reproject
 
 from snow_melt_static.manifest import checksum_file, utc_now
 from snow_melt_static.model_config import load_forecast_config, load_model_config
@@ -29,6 +32,10 @@ from snow_melt_static.regions import RegionConfig
 from snow_melt_static.snow import run_snow_model
 
 NWS_POINT_URL = "https://api.weather.gov/points/45.5,-121.85"
+NDFD_GRIB_BASES = (
+    "https://tgftp.nws.noaa.gov/SL.us008001/ST.opnl/DF.gr2/DC.ndfd/AR.conus/VP.001-003",
+    "https://tgftp.nws.noaa.gov/SL.us008001/ST.opnl/DF.gr2/DC.ndfd/AR.conus/VP.004-007",
+)
 NWS_USER_AGENT = os.getenv("SNOW_MELT_NWS_USER_AGENT", "snow-melt-admin-console/0.1")
 
 
@@ -38,14 +45,45 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     current_dir = run_snow_model(region, promote=False)
     current_manifest_path = current_dir / "run_manifest.json"
     current_manifest = json.loads(current_manifest_path.read_text(encoding="utf-8"))
-    nws, intervals = _get_nws_intervals(
-        datetime.fromisoformat(current_manifest["run_timestamp"]),
+    source_timestamp = next(
+        (
+            source.get("source_timestamp")
+            for source in current_manifest.get("sources", [])
+            if source.get("source_timestamp")
+        ),
+        None,
+    )
+    if not source_timestamp:
+        raise ValueError("SNODAS source valid time is required for a forecast sequence")
+    source_time = datetime.fromisoformat(source_timestamp).astimezone(UTC)
+    weather_start = datetime.fromisoformat(utc_now()).astimezone(UTC)
+    if source_time > weather_start:
+        raise ValueError("SNODAS source valid time is in the future")
+    if (
+        os.getenv("SNOW_MELT_JOB_KIND") == "scheduled"
+        and source_time.date() != weather_start.date()
+    ):
+        shutil.rmtree(current_dir, ignore_errors=True)
+        return {
+            "skipped": True,
+            "reason": "Today's SNODAS archive is not available; retaining the previous publication",
+        }
+    if (
+        os.getenv("SNOW_MELT_JOB_KIND") == "scheduled"
+        and _published_source_time(region) == source_timestamp
+    ):
+        shutil.rmtree(current_dir, ignore_errors=True)
+        return {"skipped": True, "reason": "Today's SNODAS snapshot is already published"}
+    nws, intervals = _get_ndfd_intervals(
+        weather_start,
         int(forecast_config["frame_interval_hours"]),
         int(forecast_config["forecast_horizon_hours"]),
         region,
+        anchor=source_time,
+        target_path=processed_static_dir(region.processed_slug) / "dem_30m.tif",
     )
     unchanged = _publication_inputs_unchanged(
-        region, current_manifest, nws, current_config, forecast_config
+        region, current_manifest, nws, current_config, forecast_config, weather_start
     )
     if unchanged:
         shutil.rmtree(current_dir, ignore_errors=True)
@@ -64,7 +102,19 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         current_config,
         forecast_config,
         intervals,
-        nws["grid_elevation_m"],
+        source_time,
+    )
+    actual_horizon_hours = min(
+        int(forecast_config["forecast_horizon_hours"]),
+        max(
+            0,
+            int(
+                (
+                    datetime.fromisoformat(frame_metadata[-1]["valid_time"]) - weather_start
+                ).total_seconds()
+                // 3600
+            ),
+        ),
     )
     forecast_manifest = {
         "run_type": "forecast",
@@ -80,17 +130,20 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "issue_time": nws["issue_time"],
             "updated_at": nws["updated_at"],
             "retrieval_timestamp": nws["retrieval_timestamp"],
-            "point_url": NWS_POINT_URL,
+            "source": "NWS NDFD CONUS GRIB2",
             "grid_data_url": nws["grid_data_url"],
-            "grid_elevation_m": nws["grid_elevation_m"],
-            "grid_elevation_source": nws["grid_elevation_source"],
+            "grid_resolution_m": nws["grid_resolution_m"],
         },
         "forecast_sequence": {
             "frame_count": len(frame_metadata),
             "frame_interval_hours": forecast_config["frame_interval_hours"],
-            "forecast_horizon_hours": forecast_config["forecast_horizon_hours"],
+            "forecast_horizon_hours": actual_horizon_hours,
             "start_valid_time": frame_metadata[0]["valid_time"],
             "end_valid_time": frame_metadata[-1]["valid_time"],
+            "source_valid_time": source_time.isoformat().replace("+00:00", "Z"),
+            "weather_start_time": weather_start.isoformat().replace("+00:00", "Z"),
+            "unmodeled_gap_seconds": (weather_start - source_time).total_seconds(),
+            "gap_assumption": "The SNODAS snapshot is held unchanged until forecast weather begins; weather during this gap is not modeled.",
         },
         "frames": frame_metadata,
     }
@@ -205,12 +258,174 @@ def _publish_gcs_release(
     return published
 
 
+def _published_source_time(region: RegionConfig) -> str | None:
+    if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
+        region_root = (
+            Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
+            / "runs"
+            / region.processed_slug
+        )
+    else:
+        region_root = runs_dir(region.processed_slug)
+    try:
+        publication = json.loads((region_root / "latest-publication.json").read_text())
+        current_path = Path(publication["current_manifest_path"])
+        current_path.resolve().relative_to(region_root.resolve())
+        manifest = json.loads(current_path.read_text())
+        return next(
+            (
+                source.get("source_timestamp")
+                for source in manifest.get("sources", [])
+                if source.get("source_timestamp")
+            ),
+            None,
+        )
+    except (OSError, KeyError, ValueError, json.JSONDecodeError):
+        return None
+
+
+def _get_ndfd_intervals(
+    start: datetime,
+    interval_hours: int,
+    horizon_hours: int,
+    region: RegionConfig,
+    *,
+    anchor: datetime,
+    target_path: Path,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Load spatial NDFD temperature and QPF fields and align them to the model grid."""
+    target_time = start.astimezone(UTC)
+    end_limit = target_time + timedelta(hours=horizon_hours)
+    with tempfile.TemporaryDirectory(prefix="snow-ndfd-") as temporary:
+        paths = [
+            (name, Path(temporary) / f"{index}-{name}.bin", base)
+            for index, base in enumerate(NDFD_GRIB_BASES)
+            for name in (("temp", "qpf") if index == 0 else ("temp",))
+        ]
+        for name, path, base in paths:
+            url = f"{base}/ds.{name}.bin"
+            request = urllib.request.Request(url, headers={"User-Agent": NWS_USER_AGENT})
+            context = ssl.create_default_context(cafile=certifi.where())
+            with urllib.request.urlopen(request, timeout=120, context=context) as response:
+                path.write_bytes(response.read())
+
+        with rasterio.open(target_path) as target:
+            bounds = target.bounds
+            target_crs = target.crs
+        resolution = 2500.0
+        width = max(1, int(np.ceil((bounds.right - bounds.left) / resolution)))
+        height = max(1, int(np.ceil((bounds.top - bounds.bottom) / resolution)))
+        coarse_transform = from_bounds(
+            bounds.left, bounds.bottom, bounds.right, bounds.top, width, height
+        )
+        shape = (height, width)
+        fields: dict[str, dict[datetime, np.ndarray]] = {"temp": {}, "qpf": {}}
+        issue_times: list[datetime] = []
+        grid_resolution = None
+        for name, path, _ in paths:
+            with rasterio.open(path) as source:
+                grid_resolution = abs(float(source.transform.a))
+                for band in range(1, source.count + 1):
+                    tags = source.tags(band)
+                    valid_epoch = tags.get("GRIB_VALID_TIME")
+                    if valid_epoch is None:
+                        continue
+                    valid_time = datetime.fromtimestamp(int(valid_epoch), UTC)
+                    if valid_time < target_time - timedelta(
+                        hours=6
+                    ) or valid_time > end_limit + timedelta(hours=6):
+                        continue
+                    ref_epoch = tags.get("GRIB_REF_TIME")
+                    if ref_epoch:
+                        issue_times.append(datetime.fromtimestamp(int(ref_epoch), UTC))
+                    source_array = source.read(band).astype("float32")
+                    source_nodata = source.nodata
+                    aligned = np.full(shape, NODATA_FLOAT, dtype="float32")
+                    reproject(
+                        source=source_array,
+                        destination=aligned,
+                        src_transform=source.transform,
+                        src_crs=source.crs,
+                        src_nodata=source_nodata,
+                        dst_transform=coarse_transform,
+                        dst_crs=target_crs,
+                        dst_nodata=NODATA_FLOAT,
+                        resampling=Resampling.bilinear,
+                    )
+                    fields[name][valid_time] = aligned
+
+    temperature = fields["temp"]
+    qpf = fields["qpf"]
+    if not temperature or not qpf:
+        raise ValueError("NDFD GRIB2 forecast is missing temperature or QPF bands")
+    intervals: list[dict[str, Any]] = []
+    begin = target_time
+    end = min(
+        anchor.astimezone(UTC)
+        + timedelta(
+            hours=(
+                max(
+                    0,
+                    int(
+                        (target_time - anchor.astimezone(UTC)).total_seconds()
+                        // (interval_hours * 3600)
+                    ),
+                )
+                + 1
+            )
+            * interval_hours
+        ),
+        end_limit,
+    )
+    while end <= end_limit and len(intervals) < 14:
+        temps = [array for valid, array in temperature.items() if begin < valid <= end]
+        if not temps:
+            break
+        temp_array = np.nanmean(
+            np.stack([np.where(a == NODATA_FLOAT, np.nan, a) for a in temps]), axis=0
+        )
+        qpf_arrays = [array for valid, array in qpf.items() if begin < valid <= end]
+        if not qpf_arrays:
+            break
+        precip_array = np.sum(
+            np.stack([np.where(a == NODATA_FLOAT, 0, a) for a in qpf_arrays]), axis=0
+        )
+        temp_array = np.where(np.isfinite(temp_array), temp_array, NODATA_FLOAT).astype("float32")
+        intervals.append(
+            {
+                "valid_time": end.isoformat().replace("+00:00", "Z"),
+                "temperature_c": temp_array,
+                "precipitation_mm": precip_array.astype("float32"),
+                "duration_hours": (end - begin).total_seconds() / 3600,
+                "weather_transform": coarse_transform,
+                "weather_crs": target_crs,
+            }
+        )
+        begin = end
+        end += timedelta(hours=interval_hours)
+    if not intervals:
+        raise ValueError("NDFD forecast does not cover the first future interval")
+    return (
+        {
+            "issue_time": max(issue_times).isoformat().replace("+00:00", "Z")
+            if issue_times
+            else None,
+            "updated_at": None,
+            "retrieval_timestamp": utc_now(),
+            "grid_data_url": list(NDFD_GRIB_BASES),
+            "grid_resolution_m": grid_resolution,
+        },
+        intervals,
+    )
+
+
 def _publication_inputs_unchanged(
     region: RegionConfig,
     current_manifest: dict[str, Any],
     nws: dict[str, Any],
     current_config: dict[str, Any],
     forecast_config: dict[str, Any],
+    weather_start: datetime,
 ) -> bool:
     if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
         mount_root = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
@@ -242,7 +457,16 @@ def _publication_inputs_unchanged(
 
     return (
         previous_forecast.get("forecast_sequence", {}).get("start_valid_time")
-        == current_manifest.get("run_timestamp")
+        == next(
+            (
+                source.get("source_timestamp")
+                for source in current_manifest.get("sources", [])
+                if source.get("source_timestamp")
+            ),
+            None,
+        )
+        and previous_forecast.get("forecast_sequence", {}).get("weather_start_time")
+        == weather_start.isoformat().replace("+00:00", "Z")
         and previous_current.get("model_config") == current_config
         and source_checksums(previous_current) == source_checksums(current_manifest)
         and static_checksums(previous_current) == static_checksums(current_manifest)
@@ -257,6 +481,8 @@ def _get_nws_intervals(
     interval_hours: int,
     horizon_hours: int,
     region: RegionConfig,
+    *,
+    anchor: datetime,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     point = _get_json(NWS_POINT_URL)
     grid_url = point["properties"]["forecastGridData"]
@@ -274,15 +500,20 @@ def _get_nws_intervals(
         )
 
     intervals = []
-    for frame_index in range(1, horizon_hours // interval_hours + 1):
-        end = start + timedelta(hours=frame_index * interval_hours)
-        begin = end - timedelta(hours=interval_hours)
+    interval = timedelta(hours=interval_hours)
+    elapsed_intervals = max(0, (start - anchor) // interval)
+    end = anchor + (elapsed_intervals + 1) * interval
+    begin = start
+    while end <= start + timedelta(hours=horizon_hours) and len(intervals) < 14:
         temp_c = _weighted_series_average(
             temperature, begin, end, properties["temperature"].get("uom", "")
         )
         if temp_c is None:
             # Publish only the contiguous horizon supported by returned NWS weather data.
             # Do not invent later frames when the upstream forecast ends early.
+            break
+        if _weighted_series_average(precipitation, begin, end, "") is None:
+            # Do not treat gaps in precipitation coverage as dry weather.
             break
         qpf_mm = _series_accumulation_mm(
             precipitation, begin, end, precipitation_field.get("uom", "")
@@ -292,8 +523,11 @@ def _get_nws_intervals(
                 "valid_time": end.isoformat().replace("+00:00", "Z"),
                 "temperature_c": temp_c,
                 "precipitation_mm": qpf_mm,
+                "duration_hours": (end - begin).total_seconds() / 3600,
             }
         )
+        begin = end
+        end += interval
     if not intervals:
         raise ValueError("NWS temperature forecast does not cover the first future interval")
     return (
@@ -374,7 +608,7 @@ def _weighted_series_average(
 ) -> float | None:
     samples = list(_series_entries(series, begin, end))
     duration = sum(sample[1] for sample in samples)
-    if duration < (end - begin).total_seconds() * 0.9:
+    if duration < (end - begin).total_seconds() - 0.001:
         return None
     value = sum(sample[0] * sample[1] for sample in samples) / duration
     if unit.endswith("degF"):
@@ -418,7 +652,7 @@ def _write_forecast_frames(
     current_config: dict[str, Any],
     forecast_config: dict[str, Any],
     intervals: list[dict[str, Any]],
-    grid_elevation_m: float,
+    source_time: datetime,
 ) -> list[dict[str, Any]]:
     static_dir = processed_static_dir(region.processed_slug)
     with rasterio.open(current_dir / "snow_depth_modeled_30m.tif") as ds:
@@ -436,24 +670,48 @@ def _write_forecast_frames(
         canopy = ds.read(1).astype("float32")
     valid = (depth != NODATA_FLOAT) & (swe != NODATA_FLOAT) & (elevation != NODATA_FLOAT)
     melt_factor = _terrain_melt_factor(solar, southness, canopy, forecast_config)
-    current_time = datetime.fromisoformat(
-        json.loads((current_dir / "run_manifest.json").read_text())["run_timestamp"]
-    )
     frame_records = []
     _write_forecast_raster(
         sequence_dir / "frame_00_depth_cm.tif", depth, profile, "float32", NODATA_FLOAT
     )
-    frame_records.append(_frame_record(sequence_dir, 0, current_time, "frame_00_depth_cm.tif"))
-    interval_days = float(forecast_config["frame_interval_hours"]) / 24
+    frame_records.append(_frame_record(sequence_dir, 0, source_time, "frame_00_depth_cm.tif"))
+    elevation_reference_m = float(np.median(elevation[valid])) if np.any(valid) else 0.0
     for index, weather in enumerate(intervals, start=1):
-        local_temperature = float(weather["temperature_c"]) - (
+        interval_days = float(weather["duration_hours"]) / 24
+        weather_temperature = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+        precipitation_mm = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+        reproject(
+            source=np.asarray(weather["temperature_c"], dtype="float32"),
+            destination=weather_temperature,
+            src_transform=weather["weather_transform"],
+            src_crs=weather["weather_crs"],
+            src_nodata=NODATA_FLOAT,
+            dst_transform=profile["transform"],
+            dst_crs=profile["crs"],
+            dst_nodata=NODATA_FLOAT,
+            resampling=Resampling.bilinear,
+        )
+        reproject(
+            source=np.asarray(weather["precipitation_mm"], dtype="float32"),
+            destination=precipitation_mm,
+            src_transform=weather["weather_transform"],
+            src_crs=weather["weather_crs"],
+            src_nodata=NODATA_FLOAT,
+            dst_transform=profile["transform"],
+            dst_crs=profile["crs"],
+            dst_nodata=NODATA_FLOAT,
+            resampling=Resampling.bilinear,
+        )
+        local_temperature = weather_temperature - (
             float(forecast_config["lapse_rate_c_per_km"])
-            * (elevation - float(grid_elevation_m))
+            * (elevation - elevation_reference_m)
             / 1000
         )
-        snow_water_cm = float(weather["precipitation_mm"]) / 10
+        snow_water_cm = precipitation_mm / 10
         snowfall_depth_cm = np.where(
-            local_temperature <= 0,
+            (local_temperature <= 0)
+            & (weather_temperature != NODATA_FLOAT)
+            & (precipitation_mm != NODATA_FLOAT),
             snow_water_cm * float(forecast_config["snow_to_liquid_ratio"]),
             0,
         )
@@ -476,7 +734,9 @@ def _write_forecast_frames(
             NODATA_FLOAT,
         ).astype("float32")
         swe = np.where(
-            valid, np.maximum(swe + snow_water_cm - melt_water_cm, 0), NODATA_FLOAT
+            valid & (weather_temperature != NODATA_FLOAT),
+            np.maximum(swe + np.where(local_temperature <= 0, snow_water_cm, 0) - melt_water_cm, 0),
+            NODATA_FLOAT,
         ).astype("float32")
         filename = f"frame_{index:02d}_depth_cm.tif"
         _write_forecast_raster(sequence_dir / filename, depth, profile, "float32", NODATA_FLOAT)
@@ -575,7 +835,11 @@ def _validate_raster_frames(
         if frame.get("index") != index:
             raise ValueError("Forecast frame indices are not contiguous")
         valid_time = datetime.fromisoformat(frame["valid_time"])
-        if previous_time is not None and valid_time - previous_time != timedelta(hours=interval):
+        if previous_time is not None and (
+            valid_time <= previous_time
+            or (valid_time - previous_time) % timedelta(hours=interval) != timedelta(0)
+            or (index > 1 and valid_time - previous_time != timedelta(hours=interval))
+        ):
             raise ValueError("Forecast valid times do not match the configured frame interval")
         previous_time = valid_time
         path = directory / frame["depth_path"]

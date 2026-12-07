@@ -1,6 +1,9 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sampleSnowTile } from "./lib/snowTileColor";
+
+vi.mock("./lib/snowTileColor", () => ({ sampleSnowTile: vi.fn(async () => 4) }));
 
 const remove = vi.fn();
 const addControl = vi.fn();
@@ -10,7 +13,9 @@ const setPaintProperty = vi.fn();
 const getSource = vi.fn(() => undefined);
 const getLayer = vi.fn(() => undefined);
 const isStyleLoaded = vi.fn(() => true);
+const mapEvents: Record<string, (...args: unknown[]) => void> = {};
 const on = vi.fn((event: string, callback: (...args: unknown[]) => void) => {
+  mapEvents[event] = callback;
   if (event === "load") {
     callback();
   }
@@ -26,6 +31,8 @@ vi.mock("maplibre-gl", () => ({
       getLayer,
       getSource,
       isStyleLoaded,
+      isSourceLoaded: vi.fn(() => true),
+      getZoom: vi.fn(() => 10),
       on,
       once,
       remove,
@@ -93,7 +100,6 @@ describe("App", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/No current snow run is available yet/)).toBeInTheDocument();
-      expect(screen.getByText("0–635 cm")).toBeInTheDocument();
     });
   });
 
@@ -103,6 +109,30 @@ describe("App", () => {
     await waitFor(() => {
       expect(fetch).toHaveBeenCalledWith("/api/metadata/latest");
     });
+  });
+
+  it("shows Admin only after Cloudflare access is verified", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.endsWith("/api/admin/access")
+        ? { authenticated: true }
+        : url.endsWith("/api/forecast/latest")
+          ? { available: false, snapshots: [] }
+          : { region: "Mt. Hood", modelVersion: "test", runTimestamp: null, sources: [] };
+      return { ok: true, json: async () => payload };
+    }));
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Admin" })).toHaveClass("top-[7.5rem]");
+  });
+
+  it("hides Admin when Cloudflare access is denied", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/api/admin/access")) return { ok: false, status: 403, json: async () => ({ detail: "Denied" }) };
+      return { ok: true, json: async () => String(input).endsWith("/api/forecast/latest") ? { available: false, snapshots: [] } : { region: "Mt. Hood", modelVersion: "test", runTimestamp: null, sources: [] } };
+    }));
+    render(<App />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/admin/access", expect.anything()));
+    expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
   });
 
   it("adds the published modeled snow raster without legacy live adjustments", async () => {
@@ -121,5 +151,72 @@ describe("App", () => {
         paint: expect.objectContaining({ "raster-opacity": 1 })
       }));
     });
+  });
+
+  it("shows Pacific valid times and lets the user step through forecast frames", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const payload = String(input).endsWith("/api/forecast/latest")
+        ? { available: true, snapshots: [
+          { step: 0, validTime: "2026-12-07T02:00:00Z", label: "Current", tileUrl: "/current" },
+          { step: 1, validTime: "2026-12-07T14:00:00Z", label: "+12 hours", tileUrl: "/forecast" }
+        ] }
+        : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T02:00:00Z", sources: [], tileUrl: "/current" };
+      return { ok: true, json: async () => payload };
+    }));
+    render(<App />);
+
+    const slider = await screen.findByRole("slider", { name: "Snow coverage time" });
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ tiles: [expect.stringContaining("/forecast")] })));
+    const forecastSourceCalls = () => addSource.mock.calls.filter((call) => (call[1] as { tiles: string[] }).tiles[0].includes("/forecast")).length;
+    expect(forecastSourceCalls()).toBe(1);
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/6:00 PM PST/));
+    fireEvent.click(screen.getByRole("button", { name: /Show.*6:00 AM PST/ }));
+    expect(forecastSourceCalls()).toBe(1);
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Forecast.*6:00 AM PST/));
+    fireEvent.click(screen.getByRole("button", { name: /Show.*6:00 PM PST/ }));
+    expect(slider).toHaveValue("0");
+  });
+
+  it("distinguishes the SNODAS snapshot from processing and discloses the weather gap", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const payload = String(input).endsWith("/api/forecast/latest")
+        ? { available: true, sourceValidTime: "2026-12-07T06:00:00Z", weatherStartTime: "2026-12-08T01:00:00Z", frameIntervalHours: 12, gapAssumption: "Weather gap", snapshots: [
+          { step: 0, validTime: "2026-12-07T06:00:00Z", label: "SNODAS estimate", tileUrl: "/current" },
+          { step: 1, validTime: "2026-12-08T06:00:00Z", label: "+24 hours", tileUrl: "/forecast" }
+        ] }
+        : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T15:01:00Z", sources: [], tileUrl: "/current" };
+      return { ok: true, json: async () => payload };
+    }));
+    render(<App />);
+    const slider = await screen.findByRole("slider", { name: "Snow coverage time" });
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/SNODAS estimate.*10:00 PM PST/));
+    fireEvent.click(screen.getByRole("button", { name: /Show.*10:00 AM PST/ }));
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Unchanged SNODAS estimate.*10:00 AM PST/));
+    fireEvent.click(screen.getByLabelText("About this map"));
+    expect(screen.getByText(/held unchanged/i)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /Show.*10:00 PM PST/ })[1]);
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Forecast.*10:00 PM PST/));
+  });
+
+  it("highlights the hovered depth range and clears it when the mouse leaves", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.endsWith("/api/forecast/latest")
+          ? { available: false, snapshots: [] }
+          : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T02:00:00Z", sources: [], tileUrl: "/current" };
+      return { ok: true, json: async () => payload };
+    }));
+    render(<App />);
+    await waitFor(() => expect(addSource).toHaveBeenCalled());
+    const sourceId = addSource.mock.calls[0][0];
+    act(() => {
+      mapEvents.sourcedata({ sourceId, isSourceLoaded: true });
+      mapEvents.mousemove({ lngLat: { lat: 45.4, lng: -121.7 } });
+    });
+    await waitFor(() => expect(screen.getByText("6–12").parentElement).toHaveClass("is-active"));
+    expect(sampleSnowTile).toHaveBeenCalledWith(expect.stringContaining("/current"), 45.4, -121.7, 10);
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("/api/inspect?"), expect.anything());
+    act(() => mapEvents.mouseout());
+    expect(screen.getByText("6–12").parentElement).not.toHaveClass("is-active");
   });
 });
