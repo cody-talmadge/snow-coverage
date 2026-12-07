@@ -41,7 +41,7 @@ export function AdminPreviewMap({ tileUrl, onInspect }: { tileUrl: string; onIns
         id: "admin-current-preview",
         type: "raster",
         source: "admin-current-preview",
-        paint: { "raster-opacity": 0.78 }
+        paint: { "raster-opacity": 0.78, "raster-resampling": "linear" }
       });
     };
     if (map.isStyleLoaded()) applyPreview();

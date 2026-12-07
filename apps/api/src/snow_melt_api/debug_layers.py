@@ -162,7 +162,18 @@ def colorize(data, spec: LayerSpec):
     scaled = np.where(valid, scaled, 0)
     rgba = np.zeros((*data.shape, 4), dtype=np.uint8)
     rgba[..., 3] = np.where(visible, 185, 0).astype(np.uint8)
-    if spec.color_ramp == "aspect":
+    if spec.color_ramp == "snow_depth":
+        # Values are in centimeters; color stops correspond to inch labels.
+        stops_cm = np.array([0, 1, 2, 3, 6, 12, 24, 60]) * 2.54
+        colors = np.array([
+            (159, 232, 243), (93, 193, 235), (68, 145, 228), (87, 103, 218),
+            (132, 75, 203), (181, 57, 178), (208, 45, 130), (149, 31, 79),
+        ], dtype=np.uint8)
+        for channel in range(3):
+            rgba[..., channel] = np.interp(
+                np.where(valid, data, 0), stops_cm, colors[:, channel]
+            ).astype(np.uint8)
+    elif spec.color_ramp == "aspect":
         radians = np.deg2rad(data)
         rgba[..., 0] = ((np.sin(radians) * 0.5 + 0.5) * 255).astype(np.uint8)
         rgba[..., 1] = ((np.sin(radians + 2.094) * 0.5 + 0.5) * 255).astype(np.uint8)

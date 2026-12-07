@@ -4,6 +4,7 @@ import { getMapStyle, MT_HOOD_CENTER, MT_HOOD_INITIAL_ZOOM } from "../lib/mapSty
 
 type MapViewProps = {
   snowTileUrl: string | null;
+  nextSnowTileUrl?: string | null;
   onInspect: (lat: number, lon: number) => void;
   onTileStatus?: (status: "loading" | "loaded" | "error") => void;
 };
@@ -16,11 +17,13 @@ type SnowLayerRef = {
   url: string;
 };
 
-export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) {
+export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onTileStatus }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const activeSnowRef = useRef<SnowLayerRef | null>(null);
   const pendingSnowRef = useRef<SnowLayerRef | null>(null);
+  const preloadedSnowRef = useRef<SnowLayerRef | null>(null);
+  const failedSourcesRef = useRef(new Set<string>());
   const sourceSequenceRef = useRef(0);
 
   useEffect(() => {
@@ -35,6 +38,7 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
       zoom: MT_HOOD_INITIAL_ZOOM,
       attributionControl: false
     });
+    const failedSources = failedSourcesRef.current;
 
     const activatePendingSnow = () => {
       const pending = pendingSnowRef.current;
@@ -56,10 +60,13 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
+      if (sourceEvent.sourceId === pendingSnowRef.current?.sourceId && sourceEvent.isSourceLoaded) {
+        activatePendingSnow();
+      }
       if (
         !pendingSnowRef.current &&
         sourceEvent.sourceId === activeSnowRef.current?.sourceId &&
-        sourceEvent.isSourceLoaded
+        sourceEvent.isSourceLoaded && !failedSourcesRef.current.has(sourceEvent.sourceId)
       ) {
         onTileStatus?.("loaded");
       }
@@ -68,19 +75,23 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
       // Wait for the replacement's visible tiles to finish loading before swapping.
       activatePendingSnow();
       const active = activeSnowRef.current;
-      if (active && map.isSourceLoaded(active.sourceId)) {
+      if (active && !failedSourcesRef.current.has(active.sourceId) && map.isSourceLoaded(active.sourceId)) {
         onTileStatus?.("loaded");
       }
     });
     map.on("error", (event) => {
       const sourceId = (event as { sourceId?: string }).sourceId;
+      if (sourceId) failedSourcesRef.current.add(sourceId);
       const pending = pendingSnowRef.current;
       if (pending && sourceId === pending.sourceId) {
         removeSnowLayer(map, pending);
         pendingSnowRef.current = null;
-        onTileStatus?.(activeSnowRef.current ? "loaded" : "error");
+        onTileStatus?.("error");
       } else if (sourceId === activeSnowRef.current?.sourceId) {
         onTileStatus?.("error");
+      } else if (preloadedSnowRef.current && sourceId === preloadedSnowRef.current.sourceId) {
+        removeSnowLayer(map, preloadedSnowRef.current);
+        preloadedSnowRef.current = null;
       }
     });
     map.on("click", (event) => {
@@ -91,6 +102,8 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
     return () => {
       activeSnowRef.current = null;
       pendingSnowRef.current = null;
+      preloadedSnowRef.current = null;
+      failedSources.clear();
       map.remove();
       mapRef.current = null;
     };
@@ -125,6 +138,22 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
         return;
       }
 
+      if (preloadedSnowRef.current?.url === snowTileUrl) {
+        const next = preloadedSnowRef.current;
+        preloadedSnowRef.current = null;
+        pendingSnowRef.current = next;
+        onTileStatus?.("loading");
+        if (map.isSourceLoaded(next.sourceId)) {
+          const previous = activeSnowRef.current;
+          map.setPaintProperty(next.layerId, "raster-opacity", SNOW_LAYER_OPACITY);
+          activeSnowRef.current = next;
+          pendingSnowRef.current = null;
+          if (previous) removeSnowLayer(map, previous);
+          onTileStatus?.("loaded");
+        }
+        return;
+      }
+
       sourceSequenceRef.current += 1;
       const sequence = sourceSequenceRef.current;
       const next: SnowLayerRef = {
@@ -144,7 +173,8 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
         source: next.sourceId,
         paint: {
           "raster-opacity": activeSnowRef.current ? 0 : SNOW_LAYER_OPACITY,
-          "raster-fade-duration": 0
+          "raster-fade-duration": 0,
+          "raster-resampling": "linear"
         }
       });
       map.setPaintProperty(next.layerId, "raster-opacity-transition", { duration: 0, delay: 0 });
@@ -165,6 +195,28 @@ export function MapView({ snowTileUrl, onInspect, onTileStatus }: MapViewProps) 
       cancelled = true;
     };
   }, [snowTileUrl, onTileStatus]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    let cancelled = false;
+    const preload = () => {
+      if (cancelled) return;
+      const existing = preloadedSnowRef.current;
+      if (existing?.url === nextSnowTileUrl) return;
+      if (existing) removeSnowLayer(map, existing);
+      preloadedSnowRef.current = null;
+      if (!nextSnowTileUrl || nextSnowTileUrl === snowTileUrl) return;
+      const sequence = ++sourceSequenceRef.current;
+      const next = { sourceId: `snow-depth-source-${sequence}`, layerId: `snow-depth-layer-${sequence}`, url: nextSnowTileUrl };
+      map.addSource(next.sourceId, { type: "raster", tiles: [nextSnowTileUrl], tileSize: 256 });
+      map.addLayer({ id: next.layerId, type: "raster", source: next.sourceId, paint: { "raster-opacity": 0, "raster-fade-duration": 0, "raster-resampling": "linear" } });
+      map.setPaintProperty(next.layerId, "raster-opacity-transition", { duration: 0, delay: 0 });
+      preloadedSnowRef.current = next;
+    };
+    if (map.isStyleLoaded()) preload(); else map.once("load", preload);
+    return () => { cancelled = true; };
+  }, [snowTileUrl, nextSnowTileUrl]);
 
   return <div ref={containerRef} data-testid="map-container" className="h-full w-full" />;
 }

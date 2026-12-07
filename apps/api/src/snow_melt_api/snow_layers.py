@@ -5,6 +5,7 @@ import io
 import json
 import math
 import os
+import re
 import threading
 import time
 from functools import lru_cache
@@ -21,6 +22,9 @@ NODATA_FLOAT = -9999.0
 PUBLICATION_CACHE_SECONDS = max(0, int(os.getenv("SNOW_MELT_PUBLICATION_CACHE_SECONDS", "30")))
 _PUBLICATION_POINTER_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
 _PUBLICATION_POINTER_LOCK = threading.Lock()
+IMMUTABLE_TILE_CACHE = "public, max-age=31536000, immutable"
+# Tile URLs include the renderer version (v1). Bump it when rendering output
+# changes so previously cached PNGs remain associated with their original URL.
 SNOW_SPECS = {
     "modeled_depth": LayerSpec(
         "modeled_depth", "snow_depth_modeled_30m.tif", "Modeled depth", "cm", (0, 635), "snow_depth"
@@ -77,6 +81,8 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
             "sources": [],
         }
     manifest, _run_dir = run
+    run_id = manifest.get("run_id")
+    tile_root = f"/api/tiles/v5/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
     sources = [
         {
             "name": source.get("name"),
@@ -94,7 +100,9 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
         "runTimestamp": manifest.get("run_timestamp"),
         "dataFreshness": freshness,
         "binaryThreshold": manifest.get("binary_threshold", 0.5),
-        "tileUrl": "/api/tiles/snow/{z}/{x}/{y}.png",
+        "tileUrl": f"{tile_root}/modeled_depth/{{z}}/{{x}}/{{y}}.png"
+        if _safe_run_id(run_id)
+        else "/api/tiles/snow/{z}/{x}/{y}.png",
         "snowLayers": [
             {
                 "id": layer_id,
@@ -102,7 +110,7 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
                 "units": spec.units,
                 "valueRange": list(spec.value_range),
                 "colorRamp": spec.color_ramp,
-                "tileUrl": f"/api/tiles/snow/{layer_id}/{{z}}/{{x}}/{{y}}.png",
+                "tileUrl": f"{tile_root}/{layer_id}/{{z}}/{{x}}/{{y}}.png",
             }
             for layer_id, spec in SNOW_SPECS.items()
         ],
@@ -121,6 +129,8 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
             "snapshots": [],
         }
     manifest, _run_dir = run
+    current_id, forecast_id = manifest.get("current_run_id"), manifest.get("run_id")
+    versioned = _safe_run_id(current_id) and _safe_run_id(forecast_id)
     nws = manifest.get("nws", {})
     sequence = manifest.get("forecast_sequence", {})
     frames = manifest.get("frames", [])
@@ -130,6 +140,10 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
         "status": "Experimental forecast; not validated for operational use.",
         "issueTime": nws.get("issue_time") or nws.get("updated_at"),
         "inputUpdateTime": nws.get("updated_at"),
+        "sourceValidTime": sequence.get("source_valid_time"),
+        "weatherStartTime": sequence.get("weather_start_time"),
+        "unmodeledGapSeconds": sequence.get("unmodeled_gap_seconds"),
+        "gapAssumption": sequence.get("gap_assumption"),
         "frameIntervalHours": interval_hours,
         "currentRunTimestamp": manifest.get("run_timestamp"),
         "horizonHours": sequence.get("forecast_horizon_hours"),
@@ -140,10 +154,14 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
             {
                 "step": frame.get("index"),
                 "validTime": frame.get("valid_time"),
-                "label": "Current"
+                "label": ("SNODAS estimate" if sequence.get("source_valid_time") else "Current")
                 if frame.get("index") == 0
-                else f"+{int(frame.get('index', 0)) * int(interval_hours or 12)} hours",
-                "tileUrl": f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png",
+                else "Forecast",
+                "tileUrl": (
+                    f"/api/tiles/v5/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
+                    if versioned
+                    else f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
+                ),
             }
             for frame in frames
         ],
@@ -190,11 +208,28 @@ def _latest_publication(data_root: Path) -> dict[str, Any] | None:
     return publication
 
 
-def forecast_tile_response(data_root: Path, frame_index: int, z: int, x: int, y: int) -> Response:
+def _safe_run_id(value: Any) -> bool:
+    return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9_-]+", value))
+
+
+def forecast_tile_response(
+    data_root: Path,
+    frame_index: int,
+    z: int,
+    x: int,
+    y: int,
+    *,
+    current_id: str | None = None,
+    forecast_id: str | None = None,
+) -> Response:
     run = latest_forecast_run(data_root)
     if run is None:
         raise HTTPException(status_code=404, detail="No published forecast sequence is available")
     manifest, run_dir = run
+    if current_id is not None and (
+        manifest.get("current_run_id") != current_id or manifest.get("run_id") != forecast_id
+    ):
+        raise HTTPException(status_code=404, detail="Forecast publication is no longer current")
     frames = manifest.get("frames", [])
     if (
         frame_index < 0
@@ -234,7 +269,9 @@ def forecast_tile_response(data_root: Path, frame_index: int, z: int, x: int, y:
         buffer, format="PNG"
     )
     return Response(
-        content=buffer.getvalue(), media_type="image/png", headers={"Cache-Control": "no-cache"}
+        content=buffer.getvalue(),
+        media_type="image/png",
+        headers={"Cache-Control": IMMUTABLE_TILE_CACHE if current_id is not None else "no-cache"},
     )
 
 
@@ -266,6 +303,8 @@ def snow_tile_response(
     x: int,
     y: int,
     layer: str = "modeled_depth",
+    *,
+    current_id: str | None = None,
 ) -> Response:
     run = latest_run(data_root)
     if run is None:
@@ -274,6 +313,8 @@ def snow_tile_response(
     if spec is None:
         raise HTTPException(status_code=404, detail="Unknown snow layer")
     _manifest, run_dir = run
+    if current_id is not None and _manifest.get("run_id") != current_id:
+        raise HTTPException(status_code=404, detail="Snow publication is no longer current")
     path = run_dir / spec.filename
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"{spec.display_name} raster is missing")
@@ -297,7 +338,11 @@ def snow_tile_response(
     rgba = colorize(dst, spec)
     buffer = io.BytesIO()
     Image.fromarray(rgba, mode="RGBA").save(buffer, format="PNG")
-    return Response(content=buffer.getvalue(), media_type="image/png")
+    return Response(
+        content=buffer.getvalue(),
+        media_type="image/png",
+        headers={"Cache-Control": IMMUTABLE_TILE_CACHE if current_id is not None else "no-cache"},
+    )
 
 
 def admin_preview_tile_response(

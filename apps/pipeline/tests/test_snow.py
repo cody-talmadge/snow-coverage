@@ -12,7 +12,12 @@ from rasterio.transform import from_origin
 
 from snow_melt_static.raster import NODATA_BYTE, NODATA_FLOAT, raster_grid_signature
 from snow_melt_static.regions import RegionConfig, StaticSources
-from snow_melt_static.snow import MODEL_VERSION, _extract_snodas_product, run_snow_model
+from snow_melt_static.snow import (
+    MODEL_VERSION,
+    _extract_snodas_product,
+    download_latest_nohrsc,
+    run_snow_model,
+)
 
 
 def test_snow_run_writes_expected_outputs(tmp_path: Path, monkeypatch) -> None:
@@ -58,6 +63,7 @@ def test_snow_run_writes_expected_outputs(tmp_path: Path, monkeypatch) -> None:
 
     manifest = json.loads((run_dir / "run_manifest.json").read_text(encoding="utf-8"))
     assert manifest["model_version"] == MODEL_VERSION
+    assert all(source["source_timestamp"] is None for source in manifest["sources"])
     assert (tmp_path / "data" / "runs" / "mt_hood" / "latest.json").exists()
     dem_sig = raster_grid_signature(static_dir / "dem_30m.tif")
     for filename in (
@@ -92,6 +98,33 @@ def test_snow_run_writes_expected_outputs(tmp_path: Path, monkeypatch) -> None:
     with rasterio.open(run_dir / "snow_binary_30m.tif") as dataset:
         values = set(dataset.read(1).ravel().tolist())
         assert values <= {0, 1, NODATA_BYTE}
+
+    archive_url = "https://example.org/SNODAS_20260426.tar"
+    monkeypatch.setattr(
+        "snow_melt_static.snow.download_latest_nohrsc",
+        lambda region, timestamp: (depth, swe, "2026-04-26T06:00:00Z", archive_url),
+    )
+    remote_dir = run_snow_model(region)
+    remote_manifest = json.loads((remote_dir / "run_manifest.json").read_text(encoding="utf-8"))
+    assert remote_manifest["source_mode"] == "nsidc-snodas-latest"
+    assert all(source["source_timestamp"] == "2026-04-26T06:00:00Z" for source in remote_manifest["sources"])
+    assert all(source["url"] == archive_url for source in remote_manifest["sources"])
+
+
+def test_download_records_archive_date_and_url(tmp_path: Path, monkeypatch) -> None:
+    archive_url = "https://example.org/SNODAS_20260426.tar"
+    monkeypatch.setattr("snow_melt_static.snow._latest_snodas_archive_url", lambda: (archive_url, "20260426"))
+    monkeypatch.setattr("snow_melt_static.snow.cache_dir", lambda: tmp_path)
+    monkeypatch.setattr("snow_melt_static.snow._download_file", lambda url, path: path.touch())
+    monkeypatch.setattr(
+        "snow_melt_static.snow._extract_snodas_products",
+        lambda archive, out_dir: (out_dir / "depth.tif", out_dir / "swe.tif"),
+    )
+
+    _, _, source_timestamp, source_url = download_latest_nohrsc(None, "2026-04-27T00:00:00Z")
+
+    assert source_timestamp == "2026-04-26T06:00:00Z"
+    assert source_url == archive_url
 
 
 def test_extract_snodas_product_reads_big_endian_values(tmp_path: Path) -> None:
