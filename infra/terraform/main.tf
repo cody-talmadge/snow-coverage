@@ -336,6 +336,12 @@ resource "google_cloud_run_v2_service" "api" {
   location = var.region
   ingress  = "INGRESS_TRAFFIC_ALL"
 
+  # Cloud Run populates these from the client that last updated the service.
+  # They are informational metadata, not application configuration.
+  lifecycle {
+    ignore_changes = [client, client_version]
+  }
+
   template {
     execution_environment = "EXECUTION_ENVIRONMENT_GEN2"
     service_account       = google_service_account.api.email

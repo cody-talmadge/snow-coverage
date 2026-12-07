@@ -1,4 +1,4 @@
-"""Reject any deployment plan that changes more than the three container images."""
+"""Reject deployment plans beyond container image and scheduled-cron updates."""
 
 import copy
 import json
@@ -9,9 +9,16 @@ ALLOWED = {
     "google_cloud_run_v2_job.admin": ("template", 0, "template", 0, "containers", 0, "image"),
     "google_cloud_run_v2_job.scheduled": ("template", 0, "template", 0, "containers", 0, "image"),
 }
+SCHEDULER_CHANGE = {
+    "google_cloud_scheduler_job.publish": {
+        "path": ("schedule",),
+        "before": "17 0,12 * * *",
+        "after": "0 15,18,21 * * *",
+    },
+}
 
 
-def without_image(value, path):
+def without_path(value, path):
     result = copy.deepcopy(value)
     cursor = result
     for key in path[:-1]:
@@ -31,11 +38,26 @@ def main():
             continue
         address = resource["address"]
         path = ALLOWED.get(address)
+        if address in SCHEDULER_CHANGE:
+            allowed_change = SCHEDULER_CHANGE[address]
+            schedule_path = allowed_change["path"]
+            before_schedule = change["before"]
+            after_schedule = change["after"]
+            if (
+                change["actions"] != ["update"]
+                or before_schedule.get(schedule_path[0]) != allowed_change["before"]
+                or after_schedule.get(schedule_path[0]) != allowed_change["after"]
+            ):
+                raise SystemExit(f"Refusing unexpected scheduler change: {address}")
+            if without_path(before_schedule, schedule_path) != without_path(after_schedule, schedule_path):
+                raise SystemExit(f"Refusing non-schedule changes to {address}")
+            print(f"Allowed schedule update: {address}")
+            continue
         if path is None or change["actions"] != ["update"]:
             raise SystemExit(f"Refusing unexpected resource change: {address}: {change['actions']}")
         try:
-            before = without_image(change["before"], path)
-            after = without_image(change["after"], path)
+            before = without_path(change["before"], path)
+            after = without_path(change["after"], path)
         except (KeyError, IndexError, TypeError):
             raise SystemExit(f"Unexpected resource structure: {address}") from None
         if before != after:
