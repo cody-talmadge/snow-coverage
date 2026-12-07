@@ -516,12 +516,19 @@ resource "google_project_iam_member" "deployer_scheduler_job_updater" {
   member  = "serviceAccount:${var.deployment_service_account_email}"
 }
 
+resource "google_service_account_iam_member" "deployer_can_act_as_scheduler" {
+  service_account_id = google_service_account.scheduler.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${var.deployment_service_account_email}"
+}
+
 resource "google_cloud_scheduler_job" "publish" {
   depends_on = [
     google_project_service.required,
     google_cloud_run_v2_job_iam_member.scheduler_invokes_job,
     google_service_account_iam_member.scheduler_can_mint_token,
     google_project_iam_member.deployer_scheduler_job_updater,
+    google_service_account_iam_member.deployer_can_act_as_scheduler,
   ]
   name      = "${var.name_prefix}-publish-12h"
   region    = var.region
