@@ -25,6 +25,11 @@ variable "worker_image" {
   type        = string
 }
 
+variable "deployment_service_account_email" {
+  description = "Email for the GitHub Actions service account that deploys backend images."
+  type        = string
+}
+
 variable "nws_user_agent" {
   description = "Application contact string used when calling the National Weather Service API."
   type        = string

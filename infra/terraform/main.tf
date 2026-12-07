@@ -498,11 +498,30 @@ resource "google_project_service_identity" "scheduler" {
   service    = "cloudscheduler.googleapis.com"
 }
 
+# Cloud Scheduler IAM is project-scoped, so keep this custom role to the one
+# permission the deployment service account needs to update jobs in the project.
+resource "google_project_iam_custom_role" "deployer_scheduler_job_updater" {
+  depends_on  = [google_project_service.required]
+  project     = var.project_id
+  role_id     = "snowMeltSchedulerJobUpdater"
+  title       = "Snow Melt Scheduler Job Updater"
+  description = "Allows the backend deploy service account to update Cloud Scheduler jobs project-wide."
+  permissions = ["cloudscheduler.jobs.update"]
+  stage       = "GA"
+}
+
+resource "google_project_iam_member" "deployer_scheduler_job_updater" {
+  project = var.project_id
+  role    = google_project_iam_custom_role.deployer_scheduler_job_updater.name
+  member  = "serviceAccount:${var.deployment_service_account_email}"
+}
+
 resource "google_cloud_scheduler_job" "publish" {
   depends_on = [
     google_project_service.required,
     google_cloud_run_v2_job_iam_member.scheduler_invokes_job,
     google_service_account_iam_member.scheduler_can_mint_token,
+    google_project_iam_member.deployer_scheduler_job_updater,
   ]
   name      = "${var.name_prefix}-publish-12h"
   region    = var.region
