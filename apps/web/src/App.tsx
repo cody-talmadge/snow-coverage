@@ -197,9 +197,9 @@ export function App() {
       <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} />
       <AdminConsole />
 
-      <header className="absolute left-3 top-3 z-10 rounded-2xl border border-white/80 bg-white/95 px-4 py-3 shadow-lg sm:left-5 sm:top-5">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-forest">Mt. Hood · Oregon</p>
-        <h1 className="mt-1 text-lg font-semibold leading-tight text-pine sm:text-xl">Snow coverage</h1>
+      <header className="snow-map-header absolute left-3 top-3 z-10 rounded-2xl px-4 py-3 sm:left-5 sm:top-5">
+        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
+        <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow coverage</h1>
       </header>
 
       {inspectLoading || inspectError || inspect ? (

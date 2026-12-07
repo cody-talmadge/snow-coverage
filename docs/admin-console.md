@@ -6,6 +6,8 @@ The API protects every admin read and write with an eight-hour signed, HTTP-only
 
 For production, also set `API_ENV=production`, `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUDIENCE`, and a comma-separated `API_ADMIN_ALLOWLIST`. Every admin route, including sign-in, verifies the signed `Cf-Access-Jwt-Assertion` JWT signature, issuer, audience, expiry, and email allowlist. Local development can leave the Cloudflare Access values empty. A same-origin Pages proxy must forward the Access assertion to the API. The API must reject admin requests without a valid assertion even if a caller bypasses Cloudflare Pages and calls the Cloud Run URL directly.
 
+The public map only shows the Admin button after `/api/admin/access` confirms Cloudflare Access. To authenticate, an administrator can open that protected path directly in the browser and complete the Cloudflare sign-in, then return to the map. The separate admin password is still required to open protected data. In local development without Cloudflare configuration, the button appears when the admin password and session secret are configured.
+
 ## Draft current preview
 
 The private preview tile and point-inspection endpoints require the admin cookie and validate the full current-config schema on every request. They calculate from the latest run's stored resampled SNODAS depth/SWE plus static terrain rasters, tile by tile. Draft values stay in the browser request; preview does not save a config, rebuild forecasts, write rasters, or change public publication pointers. A legacy current run without `snow_depth_snodas_30m.tif` cannot support accurate draft accumulation previews; publish a new sequence once to create that input.

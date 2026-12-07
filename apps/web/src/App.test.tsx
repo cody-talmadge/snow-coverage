@@ -111,6 +111,30 @@ describe("App", () => {
     });
   });
 
+  it("shows Admin only after Cloudflare access is verified", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.endsWith("/api/admin/access")
+        ? { authenticated: true }
+        : url.endsWith("/api/forecast/latest")
+          ? { available: false, snapshots: [] }
+          : { region: "Mt. Hood", modelVersion: "test", runTimestamp: null, sources: [] };
+      return { ok: true, json: async () => payload };
+    }));
+    render(<App />);
+    expect(await screen.findByRole("button", { name: "Admin" })).toHaveClass("top-[7.5rem]");
+  });
+
+  it("hides Admin when Cloudflare access is denied", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/api/admin/access")) return { ok: false, status: 403, json: async () => ({ detail: "Denied" }) };
+      return { ok: true, json: async () => String(input).endsWith("/api/forecast/latest") ? { available: false, snapshots: [] } : { region: "Mt. Hood", modelVersion: "test", runTimestamp: null, sources: [] } };
+    }));
+    render(<App />);
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/admin/access", expect.anything()));
+    expect(screen.queryByRole("button", { name: "Admin" })).not.toBeInTheDocument();
+  });
+
   it("adds the published modeled snow raster without legacy live adjustments", async () => {
     render(<App />);
 
