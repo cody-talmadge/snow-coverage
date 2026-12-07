@@ -6,7 +6,7 @@ import re
 import shutil
 import ssl
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -38,14 +38,44 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     current_dir = run_snow_model(region, promote=False)
     current_manifest_path = current_dir / "run_manifest.json"
     current_manifest = json.loads(current_manifest_path.read_text(encoding="utf-8"))
+    source_timestamp = next(
+        (
+            source.get("source_timestamp")
+            for source in current_manifest.get("sources", [])
+            if source.get("source_timestamp")
+        ),
+        None,
+    )
+    if not source_timestamp:
+        raise ValueError("SNODAS source valid time is required for a forecast sequence")
+    source_time = datetime.fromisoformat(source_timestamp).astimezone(UTC)
+    weather_start = datetime.fromisoformat(utc_now()).astimezone(UTC)
+    if source_time > weather_start:
+        raise ValueError("SNODAS source valid time is in the future")
+    if (
+        os.getenv("SNOW_MELT_JOB_KIND") == "scheduled"
+        and source_time.date() != weather_start.date()
+    ):
+        shutil.rmtree(current_dir, ignore_errors=True)
+        return {
+            "skipped": True,
+            "reason": "Today's SNODAS archive is not available; retaining the previous publication",
+        }
+    if (
+        os.getenv("SNOW_MELT_JOB_KIND") == "scheduled"
+        and _published_source_time(region) == source_timestamp
+    ):
+        shutil.rmtree(current_dir, ignore_errors=True)
+        return {"skipped": True, "reason": "Today's SNODAS snapshot is already published"}
     nws, intervals = _get_nws_intervals(
-        datetime.fromisoformat(current_manifest["run_timestamp"]),
+        weather_start,
         int(forecast_config["frame_interval_hours"]),
         int(forecast_config["forecast_horizon_hours"]),
         region,
+        anchor=source_time,
     )
     unchanged = _publication_inputs_unchanged(
-        region, current_manifest, nws, current_config, forecast_config
+        region, current_manifest, nws, current_config, forecast_config, weather_start
     )
     if unchanged:
         shutil.rmtree(current_dir, ignore_errors=True)
@@ -65,6 +95,7 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         forecast_config,
         intervals,
         nws["grid_elevation_m"],
+        source_time,
     )
     forecast_manifest = {
         "run_type": "forecast",
@@ -91,6 +122,10 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "forecast_horizon_hours": forecast_config["forecast_horizon_hours"],
             "start_valid_time": frame_metadata[0]["valid_time"],
             "end_valid_time": frame_metadata[-1]["valid_time"],
+            "source_valid_time": source_time.isoformat().replace("+00:00", "Z"),
+            "weather_start_time": weather_start.isoformat().replace("+00:00", "Z"),
+            "unmodeled_gap_seconds": (weather_start - source_time).total_seconds(),
+            "gap_assumption": "The SNODAS snapshot is held unchanged until forecast weather begins; weather during this gap is not modeled.",
         },
         "frames": frame_metadata,
     }
@@ -205,12 +240,39 @@ def _publish_gcs_release(
     return published
 
 
+def _published_source_time(region: RegionConfig) -> str | None:
+    if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
+        region_root = (
+            Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
+            / "runs"
+            / region.processed_slug
+        )
+    else:
+        region_root = runs_dir(region.processed_slug)
+    try:
+        publication = json.loads((region_root / "latest-publication.json").read_text())
+        current_path = Path(publication["current_manifest_path"])
+        current_path.resolve().relative_to(region_root.resolve())
+        manifest = json.loads(current_path.read_text())
+        return next(
+            (
+                source.get("source_timestamp")
+                for source in manifest.get("sources", [])
+                if source.get("source_timestamp")
+            ),
+            None,
+        )
+    except (OSError, KeyError, ValueError, json.JSONDecodeError):
+        return None
+
+
 def _publication_inputs_unchanged(
     region: RegionConfig,
     current_manifest: dict[str, Any],
     nws: dict[str, Any],
     current_config: dict[str, Any],
     forecast_config: dict[str, Any],
+    weather_start: datetime,
 ) -> bool:
     if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
         mount_root = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
@@ -242,7 +304,16 @@ def _publication_inputs_unchanged(
 
     return (
         previous_forecast.get("forecast_sequence", {}).get("start_valid_time")
-        == current_manifest.get("run_timestamp")
+        == next(
+            (
+                source.get("source_timestamp")
+                for source in current_manifest.get("sources", [])
+                if source.get("source_timestamp")
+            ),
+            None,
+        )
+        and previous_forecast.get("forecast_sequence", {}).get("weather_start_time")
+        == weather_start.isoformat().replace("+00:00", "Z")
         and previous_current.get("model_config") == current_config
         and source_checksums(previous_current) == source_checksums(current_manifest)
         and static_checksums(previous_current) == static_checksums(current_manifest)
@@ -257,6 +328,8 @@ def _get_nws_intervals(
     interval_hours: int,
     horizon_hours: int,
     region: RegionConfig,
+    *,
+    anchor: datetime,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     point = _get_json(NWS_POINT_URL)
     grid_url = point["properties"]["forecastGridData"]
@@ -274,15 +347,20 @@ def _get_nws_intervals(
         )
 
     intervals = []
-    for frame_index in range(1, horizon_hours // interval_hours + 1):
-        end = start + timedelta(hours=frame_index * interval_hours)
-        begin = end - timedelta(hours=interval_hours)
+    interval = timedelta(hours=interval_hours)
+    elapsed_intervals = max(0, (start - anchor) // interval)
+    end = anchor + (elapsed_intervals + 1) * interval
+    begin = start
+    while end <= start + timedelta(hours=horizon_hours) and len(intervals) < 14:
         temp_c = _weighted_series_average(
             temperature, begin, end, properties["temperature"].get("uom", "")
         )
         if temp_c is None:
             # Publish only the contiguous horizon supported by returned NWS weather data.
             # Do not invent later frames when the upstream forecast ends early.
+            break
+        if _weighted_series_average(precipitation, begin, end, "") is None:
+            # Do not treat gaps in precipitation coverage as dry weather.
             break
         qpf_mm = _series_accumulation_mm(
             precipitation, begin, end, precipitation_field.get("uom", "")
@@ -292,8 +370,11 @@ def _get_nws_intervals(
                 "valid_time": end.isoformat().replace("+00:00", "Z"),
                 "temperature_c": temp_c,
                 "precipitation_mm": qpf_mm,
+                "duration_hours": (end - begin).total_seconds() / 3600,
             }
         )
+        begin = end
+        end += interval
     if not intervals:
         raise ValueError("NWS temperature forecast does not cover the first future interval")
     return (
@@ -374,7 +455,7 @@ def _weighted_series_average(
 ) -> float | None:
     samples = list(_series_entries(series, begin, end))
     duration = sum(sample[1] for sample in samples)
-    if duration < (end - begin).total_seconds() * 0.9:
+    if duration < (end - begin).total_seconds() - 0.001:
         return None
     value = sum(sample[0] * sample[1] for sample in samples) / duration
     if unit.endswith("degF"):
@@ -404,6 +485,7 @@ def _write_forecast_frames(
     forecast_config: dict[str, Any],
     intervals: list[dict[str, Any]],
     grid_elevation_m: float,
+    source_time: datetime,
 ) -> list[dict[str, Any]]:
     static_dir = processed_static_dir(region.processed_slug)
     with rasterio.open(current_dir / "snow_depth_modeled_30m.tif") as ds:
@@ -414,16 +496,13 @@ def _write_forecast_frames(
     with rasterio.open(static_dir / "elevation_30m.tif") as ds:
         elevation = ds.read(1).astype("float32")
     valid = (depth != NODATA_FLOAT) & (swe != NODATA_FLOAT) & (elevation != NODATA_FLOAT)
-    current_time = datetime.fromisoformat(
-        json.loads((current_dir / "run_manifest.json").read_text())["run_timestamp"]
-    )
     frame_records = []
     _write_forecast_raster(
         sequence_dir / "frame_00_depth_cm.tif", depth, profile, "float32", NODATA_FLOAT
     )
-    frame_records.append(_frame_record(sequence_dir, 0, current_time, "frame_00_depth_cm.tif"))
-    interval_days = float(forecast_config["frame_interval_hours"]) / 24
+    frame_records.append(_frame_record(sequence_dir, 0, source_time, "frame_00_depth_cm.tif"))
     for index, weather in enumerate(intervals, start=1):
+        interval_days = float(weather["duration_hours"]) / 24
         local_temperature = float(weather["temperature_c"]) - (
             float(forecast_config["lapse_rate_c_per_km"])
             * (elevation - float(grid_elevation_m))
@@ -552,7 +631,11 @@ def _validate_raster_frames(
         if frame.get("index") != index:
             raise ValueError("Forecast frame indices are not contiguous")
         valid_time = datetime.fromisoformat(frame["valid_time"])
-        if previous_time is not None and valid_time - previous_time != timedelta(hours=interval):
+        if previous_time is not None and (
+            valid_time <= previous_time
+            or (valid_time - previous_time) % timedelta(hours=interval) != timedelta(0)
+            or (index > 1 and valid_time - previous_time != timedelta(hours=interval))
+        ):
             raise ValueError("Forecast valid times do not match the configured frame interval")
         previous_time = valid_time
         path = directory / frame["depth_path"]

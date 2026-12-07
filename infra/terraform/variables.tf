@@ -51,9 +51,9 @@ variable "frontend_origin" {
 }
 
 variable "scheduler_cron" {
-  description = "UTC schedule. Default is every 12 hours at 17 minutes past the hour."
+  description = "UTC schedule. Check for the daily SNODAS snapshot at 15:00 UTC and retry at 18:00 and 21:00 UTC."
   type        = string
-  default     = "17 0,12 * * *"
+  default     = "0 15,18,21 * * *"
 }
 
 variable "api_min_instances" {

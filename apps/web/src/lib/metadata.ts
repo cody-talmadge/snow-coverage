@@ -23,6 +23,7 @@ export type ForecastSnapshot = {
   validTime: string | null;
   label: string;
   tileUrl: string;
+  held?: boolean;
 };
 
 export type ForecastMetadata = {
@@ -30,6 +31,10 @@ export type ForecastMetadata = {
   status?: string;
   issueTime?: string;
   inputUpdateTime?: string;
+  sourceValidTime?: string | null;
+  weatherStartTime?: string | null;
+  unmodeledGapSeconds?: number | null;
+  gapAssumption?: string | null;
   frameIntervalHours?: number;
   currentRunTimestamp?: string;
   snapshots?: ForecastSnapshot[];

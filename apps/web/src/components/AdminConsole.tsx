@@ -21,6 +21,7 @@ const forecastFields = [
 
 export function AdminConsole() {
   const [open, setOpen] = useState(false);
+  const [accessAllowed, setAccessAllowed] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [checking, setChecking] = useState(false);
   const [password, setPassword] = useState("");
@@ -37,6 +38,19 @@ export function AdminConsole() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewEnabled, setPreviewEnabled] = useState(false);
   const [previewPoint, setPreviewPoint] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const checkAccess = () => {
+      adminApi.access()
+        .then((result) => { if (active) setAccessAllowed(result.authenticated === true); })
+        .catch(() => { if (active) { setAccessAllowed(false); setOpen(false); } });
+    };
+    checkAccess();
+    window.addEventListener("focus", checkAccess);
+    const timer = window.setInterval(checkAccess, 5 * 60 * 1000);
+    return () => { active = false; window.removeEventListener("focus", checkAccess); window.clearInterval(timer); };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -208,11 +222,11 @@ export function AdminConsole() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(!open)} className="absolute right-3 top-3 z-20 rounded-md border border-white/80 bg-white/95 px-3 py-2 text-sm font-medium text-pine shadow-lg sm:right-4 sm:top-4" aria-expanded={open}>
+      {accessAllowed ? <button type="button" onClick={() => setOpen(!open)} className="absolute right-3 top-[7.5rem] z-20 rounded-md border border-white/80 bg-white/95 px-3 py-2 text-sm font-medium text-pine shadow-lg sm:right-4" aria-expanded={open}>
         {open ? "Close admin" : "Admin"}
-      </button>
-      {open ? (
-        <section aria-label="Admin console" className="absolute right-3 top-14 z-20 max-h-[calc(100vh-5rem)] w-[min(38rem,calc(100vw-1.5rem))] overflow-y-auto rounded-lg border border-stone-200 bg-white p-4 shadow-2xl sm:right-4 sm:top-16 sm:p-5">
+      </button> : null}
+      {open && accessAllowed ? (
+        <section aria-label="Admin console" className="absolute right-3 top-[10.5rem] z-20 max-h-[calc(100vh-11rem)] w-[min(38rem,calc(100vw-1.5rem))] overflow-y-auto rounded-lg border border-stone-200 bg-white p-4 shadow-2xl sm:right-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div><h2 className="text-lg font-semibold text-pine">Admin console</h2><p className="text-xs text-moraine">Run history, private preview, versioned configs, and publish status</p></div>
             {authenticated ? <button className="text-xs text-moraine underline" onClick={signOut}>Sign out</button> : null}

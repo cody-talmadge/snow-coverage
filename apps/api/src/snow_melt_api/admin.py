@@ -346,6 +346,14 @@ def _static_sources() -> dict[str, Any]:
     }
 
 
+@router.get("/access")
+def admin_access(request: Request, response: Response) -> dict[str, bool]:
+    _require_setup()
+    _require_cloudflare_access(request)
+    response.headers["Cache-Control"] = "private, no-store"
+    return {"authenticated": True}
+
+
 @router.post("/login")
 def admin_login(body: AdminLogin, request: Request, response: Response) -> dict[str, bool]:
     _require_setup()
