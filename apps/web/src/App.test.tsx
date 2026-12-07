@@ -116,6 +116,10 @@ describe("App", () => {
         ],
         tileSize: 256
       });
+      expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({
+        type: "raster",
+        paint: expect.objectContaining({ "raster-opacity": 1 })
+      }));
     });
   });
 });

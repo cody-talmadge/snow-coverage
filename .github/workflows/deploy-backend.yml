@@ -1,0 +1,94 @@
+name: Deploy backend
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: backend-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION }}
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GCP_REGION }}
+      TF_VAR_nws_user_agent: ${{ vars.NWS_USER_AGENT }}
+      TF_VAR_admin_allowlist: ${{ vars.ADMIN_ALLOWLIST }}
+      TF_VAR_cloudflare_access_team_domain: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
+      TF_VAR_cloudflare_access_audience: ${{ vars.CF_ACCESS_AUDIENCE }}
+      TF_VAR_frontend_origin: ${{ vars.FRONTEND_ORIGIN }}
+      TF_IN_AUTOMATION: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+          fetch-depth: 0
+      - name: Verify deployment is the latest main commit
+        run: |
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$DEPLOY_SHA" || { echo 'Skipping stale deployment'; exit 1; }
+      - name: Validate configuration
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          for key in PROJECT_ID REGION STATE_BUCKET PROVIDER SERVICE_ACCOUNT TF_VAR_nws_user_agent TF_VAR_admin_allowlist TF_VAR_cloudflare_access_team_domain TF_VAR_cloudflare_access_audience TF_VAR_frontend_origin; do
+            if [ -z "${!key}" ]; then echo "Missing repository variable: $key"; exit 1; fi
+          done
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.6.6
+          terraform_wrapper: false
+      - name: Build and push images
+        run: |
+          set -euo pipefail
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          registry="${REGION}-docker.pkg.dev/${PROJECT_ID}/snow-melt-containers"
+          docker buildx build --platform linux/amd64 --push -f apps/api/Dockerfile -t "${registry}/api:${DEPLOY_SHA}" .
+          docker buildx build --platform linux/amd64 --push -f apps/pipeline/Dockerfile -t "${registry}/worker:${DEPLOY_SHA}" .
+          echo "TF_VAR_api_image=${registry}/api:${DEPLOY_SHA}" >> "$GITHUB_ENV"
+          echo "TF_VAR_worker_image=${registry}/worker:${DEPLOY_SHA}" >> "$GITHUB_ENV"
+      # GitHub's OIDC token is short-lived and image builds may take several minutes.
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+      - name: Plan deployment
+        working-directory: infra/terraform
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          terraform init -input=false -backend-config="bucket=${STATE_BUCKET}"
+          terraform plan -input=false -out=deployment.tfplan
+          terraform show -json deployment.tfplan > deployment-plan.json
+          python3 ../../scripts/check_backend_plan.py deployment-plan.json
+      - name: Apply image-only plan
+        working-directory: infra/terraform
+        run: |
+          git fetch origin main
+          test "$(git rev-parse origin/main)" = "$DEPLOY_SHA" || { echo 'Main changed during build; refusing stale deployment'; exit 1; }
+          terraform apply -input=false deployment.tfplan
