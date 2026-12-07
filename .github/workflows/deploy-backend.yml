@@ -28,6 +28,7 @@ jobs:
       REGION: ${{ vars.GCP_REGION }}
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
       TF_VAR_region: ${{ vars.GCP_REGION }}
+      TF_VAR_deployment_service_account_email: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
       TF_VAR_nws_user_agent: ${{ vars.NWS_USER_AGENT }}
       TF_VAR_admin_allowlist: ${{ vars.ADMIN_ALLOWLIST }}
       TF_VAR_cloudflare_access_team_domain: ${{ vars.CF_ACCESS_TEAM_DOMAIN }}
@@ -49,7 +50,7 @@ jobs:
           PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
         run: |
-          for key in PROJECT_ID REGION STATE_BUCKET PROVIDER SERVICE_ACCOUNT TF_VAR_nws_user_agent TF_VAR_admin_allowlist TF_VAR_cloudflare_access_team_domain TF_VAR_cloudflare_access_audience TF_VAR_frontend_origin; do
+          for key in PROJECT_ID REGION STATE_BUCKET PROVIDER SERVICE_ACCOUNT TF_VAR_deployment_service_account_email TF_VAR_nws_user_agent TF_VAR_admin_allowlist TF_VAR_cloudflare_access_team_domain TF_VAR_cloudflare_access_audience TF_VAR_frontend_origin; do
             if [ -z "${!key}" ]; then echo "Missing repository variable: $key"; exit 1; fi
           done
       - uses: google-github-actions/auth@v3
