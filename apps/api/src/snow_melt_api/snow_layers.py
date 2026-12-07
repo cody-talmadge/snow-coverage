@@ -82,7 +82,7 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
         }
     manifest, _run_dir = run
     run_id = manifest.get("run_id")
-    tile_root = f"/api/tiles/v5/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
+    tile_root = f"/api/tiles/v6/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
     sources = [
         {
             "name": source.get("name"),
@@ -158,7 +158,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
                 if frame.get("index") == 0
                 else "Forecast",
                 "tileUrl": (
-                    f"/api/tiles/v5/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
+                    f"/api/tiles/v6/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                     if versioned
                     else f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                 ),

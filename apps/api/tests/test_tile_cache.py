@@ -29,14 +29,14 @@ def test_versioned_tiles_never_serve_a_different_publication(tmp_path: Path, mon
 
     metadata = client.get("/api/metadata/latest").json()
     forecast_metadata = client.get("/api/forecast/latest").json()
-    assert metadata["tileUrl"] == "/api/tiles/v5/snow/current-a/modeled_depth/{z}/{x}/{y}.png"
+    assert metadata["tileUrl"] == "/api/tiles/v6/snow/current-a/modeled_depth/{z}/{x}/{y}.png"
     assert (
         forecast_metadata["snapshots"][0]["tileUrl"]
-        == "/api/tiles/v5/forecast/current-a/forecast-a/0/{z}/{x}/{y}.png"
+        == "/api/tiles/v6/forecast/current-a/forecast-a/0/{z}/{x}/{y}.png"
     )
 
-    snow_url = "/api/tiles/v5/snow/current-a/modeled_depth/10/163/366.png"
-    forecast_url = "/api/tiles/v5/forecast/current-a/forecast-a/0/10/163/366.png"
+    snow_url = "/api/tiles/v6/snow/current-a/modeled_depth/10/163/366.png"
+    forecast_url = "/api/tiles/v6/forecast/current-a/forecast-a/0/10/163/366.png"
     for url in (snow_url, forecast_url):
         response = client.get(url)
         assert response.status_code == 200
@@ -53,6 +53,6 @@ def test_versioned_tiles_never_serve_a_different_publication(tmp_path: Path, mon
     assert client.get(snow_url).status_code == 404
     assert client.get(forecast_url).status_code == 404
     assert (
-        client.get("/api/tiles/v5/forecast/current-b/forecast-a/0/10/163/366.png").status_code
+        client.get("/api/tiles/v6/forecast/current-b/forecast-a/0/10/163/366.png").status_code
         == 404
     )

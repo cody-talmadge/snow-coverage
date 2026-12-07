@@ -18,7 +18,7 @@ export const onRequest = async ({ request, env }: { request: Request; env: Env }
   const upstreamRequest = new Request(target, request);
   // Only immutable, public tile routes may use the edge cache. The origin's
   // Cache-Control governs TTL; errors and all admin requests remain uncached.
-  if (request.method === "GET" && /^\/api\/tiles\/v5\/(?:snow|forecast)\//.test(target.pathname)) {
+  if (request.method === "GET" && /^\/api\/tiles\/v6\/(?:snow|forecast)\//.test(target.pathname)) {
     return fetch(upstreamRequest, { cf: { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } } as RequestInit);
   }
   return fetch(upstreamRequest);

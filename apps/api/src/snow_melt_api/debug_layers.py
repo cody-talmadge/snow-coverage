@@ -165,6 +165,11 @@ def colorize(data, spec: LayerSpec):
     if spec.color_ramp == "snow_depth":
         # Values are in centimeters; color stops correspond to inch labels.
         stops_cm = np.array([0, 1, 2, 3, 6, 12, 24, 60]) * 2.54
+        # Preserve the light-snow overlay while allowing the 60+ color to
+        # appear at full strength instead of blending into the basemap.
+        rgba[..., 3] = np.rint(np.where(
+            visible, np.interp(data, [24 * 2.54, 60 * 2.54], [185, 255]), 0
+        )).astype(np.uint8)
         colors = np.array([
             (159, 232, 243), (93, 193, 235), (68, 145, 228), (87, 103, 218),
             (132, 75, 203), (181, 57, 178), (208, 45, 130), (149, 31, 79),

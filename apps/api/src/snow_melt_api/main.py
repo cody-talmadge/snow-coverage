@@ -61,14 +61,14 @@ def forecast_tile(frame: int, z: int, x: int, y: int):
     return forecast_tile_response(get_data_root(), frame, z, x, y)
 
 
-@app.get("/api/tiles/v5/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
+@app.get("/api/tiles/v6/forecast/{current_id}/{forecast_id}/{frame}/{z}/{x}/{y}.png")
 def versioned_forecast_tile(current_id: str, forecast_id: str, frame: int, z: int, x: int, y: int):
     return forecast_tile_response(
         get_data_root(), frame, z, x, y, current_id=current_id, forecast_id=forecast_id
     )
 
 
-@app.get("/api/tiles/v5/snow/{current_id}/{layer}/{z}/{x}/{y}.png")
+@app.get("/api/tiles/v6/snow/{current_id}/{layer}/{z}/{x}/{y}.png")
 def versioned_snow_tile(current_id: str, layer: str, z: int, x: int, y: int):
     return snow_tile_response(get_data_root(), z, x, y, layer, current_id=current_id)
 

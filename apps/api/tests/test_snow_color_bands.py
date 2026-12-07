@@ -9,7 +9,8 @@ def test_snow_depth_colors_blend_and_saturate_at_60_inches():
     rgba = colorize(inches * np.float32(2.54), SNOW_SPECS["modeled_depth"])
     assert rgba[0, 0, 3] == 0
     assert rgba[0, -1, 3] == 0
-    assert (rgba[0, 1:-1, 3] == 185).all()
+    assert (rgba[0, 1:8, 3] == 185).all()
+    assert (rgba[0, 8:10, 3] == 255).all()
     stops = np.array([
         [93, 193, 235], [68, 145, 228], [87, 103, 218], [132, 75, 203],
         [181, 57, 178], [208, 45, 130], [149, 31, 79],

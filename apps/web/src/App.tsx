@@ -12,6 +12,7 @@ import {
   type SnowLayer
 } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
+import { sampleSnowTile } from "./lib/snowTileColor";
 
 const SNOW_DEPTH_BANDS = [
   { label: "<1", color: "#9fe8f3" }, { label: "1–2", color: "#5dc1eb" },
@@ -86,6 +87,8 @@ export function App() {
   const [inspect, setInspect] = useState<SnowInspectResult | null>(null);
   const [inspectLoading, setInspectLoading] = useState(false);
   const [inspectError, setInspectError] = useState(false);
+  const [hoverLocation, setHoverLocation] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
+  const [activeBand, setActiveBand] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -165,6 +168,21 @@ export function App() {
       .catch(() => setInspectError(true))
       .finally(() => setInspectLoading(false));
   }, []);
+  const handleHover = useCallback((location: { lat: number; lon: number; zoom: number } | null) => {
+    if (!location) setActiveBand(null);
+    setHoverLocation(location);
+  }, []);
+
+  useEffect(() => {
+    if (!hoverLocation || !snowTileUrl || tileStatus !== "loaded") {
+      setActiveBand(null);
+      return;
+    }
+    let cancelled = false;
+    void sampleSnowTile(snowTileUrl, hoverLocation.lat, hoverLocation.lon, hoverLocation.zoom)
+      .then((band) => { if (!cancelled) setActiveBand(band); });
+    return () => { cancelled = true; };
+  }, [hoverLocation, snowTileUrl, tileStatus]);
 
   const selectIndex = (index: number) => {
     setSelectedIndex(Math.min(Math.max(index, 0), Math.max(usableSnapshots.length - 1, 0)));
@@ -176,7 +194,7 @@ export function App() {
 
   return (
     <main className="relative h-full min-h-[34rem] w-full overflow-hidden bg-snow">
-      <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onTileStatus={onTileStatus} />
+      <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} />
       <AdminConsole />
 
       <header className="absolute left-3 top-3 z-10 rounded-2xl border border-white/80 bg-white/95 px-4 py-3 shadow-lg sm:left-5 sm:top-5">
@@ -227,7 +245,7 @@ export function App() {
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
         <div className="snow-legend" role="img" aria-label="Snow depth ranges in inches: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent.">
           <div className="snow-legend-heading"><span>Snow depth</span><span>inches</span></div>
-          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band) => <div key={band.label} className="snow-legend-band"><span style={{ backgroundColor: band.color }} /><small>{band.label}</small></div>)}</div>
+          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: band.color }} /><small>{band.label}</small></div>)}</div>
         </div>
       </section>
     </main>

@@ -1,6 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { sampleSnowTile } from "./lib/snowTileColor";
+
+vi.mock("./lib/snowTileColor", () => ({ sampleSnowTile: vi.fn(async () => 4) }));
 
 const remove = vi.fn();
 const addControl = vi.fn();
@@ -10,7 +13,9 @@ const setPaintProperty = vi.fn();
 const getSource = vi.fn(() => undefined);
 const getLayer = vi.fn(() => undefined);
 const isStyleLoaded = vi.fn(() => true);
+const mapEvents: Record<string, (...args: unknown[]) => void> = {};
 const on = vi.fn((event: string, callback: (...args: unknown[]) => void) => {
+  mapEvents[event] = callback;
   if (event === "load") {
     callback();
   }
@@ -27,6 +32,7 @@ vi.mock("maplibre-gl", () => ({
       getSource,
       isStyleLoaded,
       isSourceLoaded: vi.fn(() => true),
+      getZoom: vi.fn(() => 10),
       on,
       once,
       remove,
@@ -166,5 +172,27 @@ describe("App", () => {
     expect(screen.getByText(/held unchanged/i)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /Show.*10:00 PM PST/ })[1]);
     expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Forecast.*10:00 PM PST/));
+  });
+
+  it("highlights the hovered depth range and clears it when the mouse leaves", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const payload = url.endsWith("/api/forecast/latest")
+          ? { available: false, snapshots: [] }
+          : { region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T02:00:00Z", sources: [], tileUrl: "/current" };
+      return { ok: true, json: async () => payload };
+    }));
+    render(<App />);
+    await waitFor(() => expect(addSource).toHaveBeenCalled());
+    const sourceId = addSource.mock.calls[0][0];
+    act(() => {
+      mapEvents.sourcedata({ sourceId, isSourceLoaded: true });
+      mapEvents.mousemove({ lngLat: { lat: 45.4, lng: -121.7 } });
+    });
+    await waitFor(() => expect(screen.getByText("6–12").parentElement).toHaveClass("is-active"));
+    expect(sampleSnowTile).toHaveBeenCalledWith(expect.stringContaining("/current"), 45.4, -121.7, 10);
+    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("/api/inspect?"), expect.anything());
+    act(() => mapEvents.mouseout());
+    expect(screen.getByText("6–12").parentElement).not.toHaveClass("is-active");
   });
 });

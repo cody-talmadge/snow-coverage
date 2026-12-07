@@ -40,6 +40,8 @@ body {
 .snow-legend-band { min-width: 0; text-align: center; }
 .snow-legend-band span { display: block; height: 0.5rem; border-radius: 2px; }
 .snow-legend-band small { display: block; margin-top: 0.3rem; color: #c4d1cf; font-size: clamp(0.5rem, 1.7vw, 0.625rem); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+.snow-legend-band.is-active span { outline: 2px solid white; outline-offset: 2px; }
+.snow-legend-band.is-active small { color: white; font-weight: 700; }
 
 .snow-timeline {
   padding: 0.8rem 0.95rem;

@@ -6,6 +6,7 @@ type MapViewProps = {
   snowTileUrl: string | null;
   nextSnowTileUrl?: string | null;
   onInspect: (lat: number, lon: number) => void;
+  onHover: (location: { lat: number; lon: number; zoom: number } | null) => void;
   onTileStatus?: (status: "loading" | "loaded" | "error") => void;
 };
 
@@ -17,7 +18,7 @@ type SnowLayerRef = {
   url: string;
 };
 
-export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onTileStatus }: MapViewProps) {
+export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTileStatus }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const activeSnowRef = useRef<SnowLayerRef | null>(null);
@@ -97,6 +98,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onTileStatus 
     map.on("click", (event) => {
       onInspect(event.lngLat.lat, event.lngLat.lng);
     });
+    map.on("mousemove", (event) => {
+      onHover({ lat: event.lngLat.lat, lon: event.lngLat.lng, zoom: map.getZoom() });
+    });
+    map.on("mouseout", () => onHover(null));
     mapRef.current = map;
 
     return () => {
@@ -107,7 +112,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onTileStatus 
       map.remove();
       mapRef.current = null;
     };
-  }, [onInspect, onTileStatus]);
+  }, [onInspect, onHover, onTileStatus]);
 
   useEffect(() => {
     const map = mapRef.current;

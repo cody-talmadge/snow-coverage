@@ -8,7 +8,7 @@ describe("Pages API proxy", () => {
     const fetchMock = vi.fn<(request: Request, init?: RequestInit) => Promise<Response>>().mockResolvedValue(new Response("ok"));
     vi.stubGlobal("fetch", fetchMock);
     const env = { API_ORIGIN: "https://origin.example" };
-    await onRequest({ request: new Request("https://example.com/api/tiles/v5/forecast/current/forecast/1/10/1/1.png"), env });
+    await onRequest({ request: new Request("https://example.com/api/tiles/v6/forecast/current/forecast/1/10/1/1.png"), env });
     expect(fetchMock.mock.calls[0][1]).toEqual({ cf: { cacheEverything: true, cacheTtlByStatus: { "300-599": -1 } } });
     await onRequest({ request: new Request("https://example.com/api/admin/preview/tiles/10/1/1.png"), env });
     expect(fetchMock.mock.calls[1]).toHaveLength(1);
