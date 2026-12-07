@@ -148,7 +148,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
         "currentRunTimestamp": manifest.get("run_timestamp"),
         "horizonHours": sequence.get("forecast_horizon_hours"),
         "confidence": "Low; NWS grid weather is coarse for mountain terrain and this heuristic is unvalidated.",
-        "source": "National Weather Service forecastGridData",
+        "source": "National Weather Service NDFD gridded forecast",
         "sourceUrl": nws.get("grid_data_url"),
         "snapshots": [
             {
