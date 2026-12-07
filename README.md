@@ -35,6 +35,15 @@ pnpm dev
 
 The web app runs at `http://localhost:5173` and the API at `http://127.0.0.1:8000`.
 
+To run the frontend locally against a remote API, start only the web server with a
+development proxy target, for example:
+
+```bash
+DEV_API_PROXY_TARGET=https://snow-coverage-beta.pages.dev pnpm dev:web
+```
+
+This forwards `/api` requests to the remote service, including admin requests.
+
 ## Configuration
 
 - `VITE_API_BASE_URL`: API base URL for the frontend. Defaults to `http://127.0.0.1:8000`.
