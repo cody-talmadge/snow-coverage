@@ -100,7 +100,7 @@ describe("App", () => {
 
     expect(screen.getByTestId("map-container")).toBeInTheDocument();
     expect(screen.getByText("Mt. Hood · Oregon")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Snow coverage" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Snow Depth Estimate" })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText(/No current snow run is available yet/)).toBeInTheDocument();
