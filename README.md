@@ -4,17 +4,13 @@ Explore estimated snow depth around Mt. Hood and see how it may change as snow m
 
 <h3 align="center"><a href="https://snow-coverage-beta.pages.dev/">Open the live map →</a></h3>
 
-![Mt. Hood Snow Depth Estimate map with the depth legend and forecast timeline](docs/images/mt-hood-local-estimate-cropped.webp)
+![Forecast animation showing snow receding in the valleys around Mt. Hood and returning after new snowfall](docs/images/mt-hood-snow-depth-forecast.webp)
+
+*Watch snow melt back in the lower valleys, then build up again as new snow falls. Each frame shows estimated total snow depth in inches.*
 
 ## Using the map
 
 I built this to plan cross-country ski and gravel bike routes around Mt. Hood. Snow can hold on one slope while a nearby valley clears. Click a spot to see its current estimated depth, or drag the timeline to see where snow may melt back or build up again.
-
-## Forecast in action
-
-Watch snow melt back in the lower valleys, then build up again as new snow falls. Higher slopes hold more of their base through the melt. Each frame shows the estimated total depth on the ground in inches.
-
-![Forecast animation showing snow receding in the valleys around Mt. Hood and returning after new snowfall](docs/images/mt-hood-snow-depth-forecast.webp)
 
 ## Architecture
 
@@ -43,12 +39,15 @@ flowchart LR
 
 ## Terrain detail compared with OpenSnow
 
-Look at the ridges southeast of Mt. Hood. The local map shows shallower and deeper bands on nearby slopes, which can help you spot where a route might cross from stretches that hold snow into areas that may clear.
+Follow the valleys west of Mt. Hood along US 26, then look across the ridges toward Badger Creek. The local map shows how estimated depth varies between valley floors, nearby slopes, and opposite sides of ridges. That detail helps you see where a route might cross from areas that hold snow into stretches that may clear.
 
-| Mt. Hood Snow Depth Map | OpenSnow estimated snow depth |
-| --- | --- |
-| [![Local snow depth detail around the southeast ridges of Mt. Hood](docs/images/mt-hood-local-comparison-detail.webp)](docs/images/mt-hood-local-estimate-cropped.webp) | [![OpenSnow depth detail around the same Mt. Hood ridges](docs/images/mt-hood-opensnow-comparison-detail.webp)](docs/images/mt-hood-opensnow-cropped.webp) |
-| [Full map screenshot](docs/images/mt-hood-local-estimate-cropped.webp) | [Full OpenSnow screenshot](docs/images/mt-hood-opensnow-cropped.webp) |
+### Mt. Hood Snow Depth Map
+
+[![Local estimated snow depth across Mt. Hood and the surrounding valleys and ridges](docs/images/mt-hood-local-estimate-cropped.webp)](docs/images/mt-hood-local-estimate-cropped.webp)
+
+### OpenSnow estimated snow depth
+
+[![OpenSnow estimated snow depth across Mt. Hood and the surrounding valleys and ridges](docs/images/mt-hood-opensnow-cropped.webp)](docs/images/mt-hood-opensnow-cropped.webp)
 
 *Basemap credits: © OpenStreetMap contributors for the local map, Mapbox for the OpenSnow capture.*
 
