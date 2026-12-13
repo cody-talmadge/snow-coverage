@@ -16,9 +16,9 @@ That matters whether I’m looking for snow for a cross-country ski or hoping a 
 
 OpenSnow also provides an estimated snow-depth map. In the examples below, this project’s map shows sharper terrain-linked variation across nearby slopes and ridgelines at this zoom. The two maps show the same kind of quantity—estimated snow depth in inches—but use different inputs and legends. These captures are three hours apart, so the comparison illustrates differences in spatial detail, not which estimate is more accurate. The project’s 30 m grid adds modeled terrain variation to coarser snow data; it does not represent independent snow observations at 30 m.
 
-![Mt. Hood modeled snow-depth estimate](docs/images/mt-hood-local-estimate-cropped.png)
+![Mt. Hood modeled snow-depth estimate](docs/images/mt-hood-local-estimate-cropped.webp)
 
-![OpenSnow estimated snow-depth map](docs/images/mt-hood-opensnow-cropped.png)
+![OpenSnow estimated snow-depth map](docs/images/mt-hood-opensnow-cropped.webp)
 
 *Example comparison captured Dec 12–13. Both maps show estimated snow depth in inches; capture times differ by three hours. The project map is experimental and has not been validated against local snow-depth observations.*
 
