@@ -2,7 +2,7 @@
 
 [Open the live map](https://snow-coverage-beta.pages.dev/)
 
-> **App screenshot placeholder:** Add a full screenshot of the map here as `docs/images/mt-hood-app.png`.
+![Mt. Hood Snow Depth Estimate map](docs/images/mt-hood-local-estimate-cropped.webp)
 
 Mt. Hood Snow-Depth Estimates is an interactive map of modeled current and forecast snow depth across the Mt. Hood pilot area. It combines a snowpack baseline, forecast weather, and terrain and tree-cover adjustments to estimate where snow may persist or melt across nearby slopes. The 30 m grid shows modeled local variation; it does not mean snow conditions are observed at that resolution.
 
@@ -14,9 +14,7 @@ That matters whether I’m looking for snow for a cross-country ski or hoping a 
 
 ### Example: Mt. Hood Meadows
 
-OpenSnow also provides an estimated snow-depth map. In the examples below, this project’s map shows sharper terrain-linked variation across nearby slopes and ridgelines at this zoom. The two maps show the same kind of quantity—estimated snow depth in inches—but use different inputs and legends. These captures are three hours apart, so the comparison illustrates differences in spatial detail, not which estimate is more accurate. The project’s 30 m grid adds modeled terrain variation to coarser snow data; it does not represent independent snow observations at 30 m.
-
-![Mt. Hood modeled snow-depth estimate](docs/images/mt-hood-local-estimate-cropped.webp)
+OpenSnow also provides an estimated snow-depth map. The map above shows sharper terrain-linked variation across nearby slopes and ridgelines at this zoom. The OpenSnow map below shows the same kind of quantity—estimated snow depth in inches—but uses different inputs and a different legend. These captures are three hours apart, so the comparison illustrates differences in spatial detail, not which estimate is more accurate. The project’s 30 m grid adds modeled terrain variation to coarser snow data; it does not represent independent snow observations at 30 m.
 
 ![OpenSnow estimated snow-depth map](docs/images/mt-hood-opensnow-cropped.webp)
 
