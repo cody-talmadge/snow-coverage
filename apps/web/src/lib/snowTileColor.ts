@@ -4,7 +4,9 @@ const COLORS = [
   [159, 232, 243], [93, 193, 235], [68, 145, 228], [87, 103, 218],
   [132, 75, 203], [181, 57, 178], [208, 45, 130], [149, 31, 79]
 ];
-const MAX_CACHED_TILES = 64;
+export const SNOW_TILE_SIZE = 512;
+export const SNOW_MAX_TILE_ZOOM = 11;
+const MAX_CACHED_TILES = 16;
 const tiles = new Map<string, Promise<ImageData | null>>();
 
 export function bandForPixel(pixel: ArrayLike<number>): number | null {
@@ -62,8 +64,8 @@ function loadTile(url: string): Promise<ImageData | null> {
 export async function sampleSnowTile(
   template: string, lat: number, lon: number, mapZoom: number
 ): Promise<number | null> {
-  // MapLibre uses 512-pixel map zoom levels and this raster source uses 256-pixel tiles.
-  const zoom = Math.max(0, Math.min(18, Math.floor(mapZoom + 1)));
+  // These tiles are 512px, so their source zoom matches the map zoom.
+  const zoom = Math.max(0, Math.min(SNOW_MAX_TILE_ZOOM, Math.floor(mapZoom)));
   const n = 2 ** zoom;
   const latitude = Math.max(-85.051129, Math.min(85.051129, lat)) * Math.PI / 180;
   const worldX = ((lon + 180) / 360 * n % n + n) % n;

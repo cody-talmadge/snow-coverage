@@ -144,7 +144,8 @@ describe("App", () => {
         tiles: [
           "/api/tiles/snow/modeled_depth/{z}/{x}/{y}.png"
         ],
-        tileSize: 256
+        tileSize: 512,
+        maxzoom: 11
       });
       expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({
         type: "raster",

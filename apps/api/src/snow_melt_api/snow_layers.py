@@ -23,8 +23,12 @@ PUBLICATION_CACHE_SECONDS = max(0, int(os.getenv("SNOW_MELT_PUBLICATION_CACHE_SE
 _PUBLICATION_POINTER_CACHE: dict[str, tuple[float, dict[str, Any] | None]] = {}
 _PUBLICATION_POINTER_LOCK = threading.Lock()
 IMMUTABLE_TILE_CACHE = "public, max-age=31536000, immutable"
-# Tile URLs include the renderer version (v1). Bump it when rendering output
-# changes so previously cached PNGs remain associated with their original URL.
+# Public raster tile format: one byte palette index per pixel, decoded by the
+# browser as an RGBA PNG. Keep these values in sync with MapView's raster source.
+SNOW_TILE_SIZE = 512
+MAX_SNOW_TILE_ZOOM = 11
+# Public tile URLs include a renderer version (currently v7). Bump it whenever
+# tile dimensions or encoding changes so cached PNGs keep their original format.
 SNOW_SPECS = {
     "modeled_depth": LayerSpec(
         "modeled_depth", "snow_depth_modeled_30m.tif", "Modeled depth", "cm", (0, 635), "snow_depth"
@@ -38,6 +42,59 @@ SNOW_SPECS = {
         "snow_depth",
     ),
 }
+
+
+def _indexed_snow_image(data):
+    """Encode snow depth as a shared 8-bit PNG palette index.
+
+    Palette index 0 is transparent. Indices 1 through 255 represent the
+    current snow-depth color ramp from just above 0 cm through its 60-inch cap.
+    """
+    import numpy as np
+    from PIL import Image
+
+    max_color_depth_cm = 60 * CM_PER_INCH
+    color_stops_cm = np.array([0, 1, 2, 3, 6, 12, 24, 60], dtype="float32") * CM_PER_INCH
+    colors = np.array(
+        [
+            (159, 232, 243),
+            (93, 193, 235),
+            (68, 145, 228),
+            (87, 103, 218),
+            (132, 75, 203),
+            (181, 57, 178),
+            (208, 45, 130),
+            (149, 31, 79),
+        ],
+        dtype="uint8",
+    )
+
+    palette_depth_cm = np.arange(256, dtype="float32") * (max_color_depth_cm / 255)
+    palette_rgb = np.empty((256, 3), dtype="uint8")
+    for channel in range(3):
+        palette_rgb[:, channel] = np.interp(
+            palette_depth_cm, color_stops_cm, colors[:, channel]
+        ).astype("uint8")
+
+    palette_alpha = np.zeros(256, dtype="uint8")
+    palette_alpha[1:] = np.rint(
+        np.interp(
+            palette_depth_cm[1:],
+            [24 * CM_PER_INCH, max_color_depth_cm],
+            [185, 255],
+        )
+    ).astype("uint8")
+
+    indices = np.zeros(data.shape, dtype="uint8")
+    visible = np.isfinite(data) & (data > 0)
+    quantized = np.rint(
+        np.clip(data[visible], 0, max_color_depth_cm) / max_color_depth_cm * 255
+    ).astype("uint8")
+    indices[visible] = np.maximum(quantized, 1)
+
+    image = Image.fromarray(indices, mode="P")
+    image.putpalette(palette_rgb.reshape(-1).tolist())
+    return image, palette_alpha.tobytes()
 
 
 def runs_dir(data_root: Path) -> Path:
@@ -82,7 +139,7 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
         }
     manifest, _run_dir = run
     run_id = manifest.get("run_id")
-    tile_root = f"/api/tiles/v6/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
+    tile_root = f"/api/tiles/v7/snow/{run_id}" if _safe_run_id(run_id) else "/api/tiles/snow"
     sources = [
         {
             "name": source.get("name"),
@@ -158,7 +215,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
                 if frame.get("index") == 0
                 else "Forecast",
                 "tileUrl": (
-                    f"/api/tiles/v6/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
+                    f"/api/tiles/v7/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                     if versioned
                     else f"/api/tiles/forecast/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                 ),
@@ -235,7 +292,7 @@ def forecast_tile_response(
         frame_index < 0
         or frame_index >= len(frames)
         or z < 0
-        or z > 18
+        or z > MAX_SNOW_TILE_ZOOM
         or x < 0
         or y < 0
         or x >= 2**z
@@ -260,14 +317,15 @@ def forecast_tile_response(
             status_code=503, detail="Raster tile dependencies are not installed"
         ) from exc
     bounds = mercantile.xy_bounds(x, y, z)
-    destination = np.full((256, 256), np.nan, dtype="float32")
-    transform = from_bounds(bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256)
+    destination = np.full((SNOW_TILE_SIZE, SNOW_TILE_SIZE), np.nan, dtype="float32")
+    transform = from_bounds(
+        bounds.left, bounds.bottom, bounds.right, bounds.top, SNOW_TILE_SIZE, SNOW_TILE_SIZE
+    )
     with rasterio.open(path) as source:
         _reproject_band(source, destination, transform, Resampling.bilinear)
     buffer = io.BytesIO()
-    Image.fromarray(colorize(destination, SNOW_SPECS["modeled_depth"]), mode="RGBA").save(
-        buffer, format="PNG"
-    )
+    image, transparency = _indexed_snow_image(destination)
+    image.save(buffer, format="PNG", transparency=transparency, compress_level=6)
     return Response(
         content=buffer.getvalue(),
         media_type="image/png",
@@ -306,6 +364,15 @@ def snow_tile_response(
     *,
     current_id: str | None = None,
 ) -> Response:
+    if (
+        z < 0
+        or z > MAX_SNOW_TILE_ZOOM
+        or x < 0
+        or y < 0
+        or x >= 2**z
+        or y >= 2**z
+    ):
+        raise HTTPException(status_code=404, detail="Snow tile is unavailable")
     run = latest_run(data_root)
     if run is None:
         raise HTTPException(status_code=404, detail="No snow model run is available")
@@ -331,13 +398,15 @@ def snow_tile_response(
         ) from exc
 
     bounds = mercantile.xy_bounds(x, y, z)
-    dst = np.full((256, 256), np.nan, dtype="float32")
-    dst_transform = from_bounds(bounds.left, bounds.bottom, bounds.right, bounds.top, 256, 256)
+    dst = np.full((SNOW_TILE_SIZE, SNOW_TILE_SIZE), np.nan, dtype="float32")
+    dst_transform = from_bounds(
+        bounds.left, bounds.bottom, bounds.right, bounds.top, SNOW_TILE_SIZE, SNOW_TILE_SIZE
+    )
     with rasterio.open(path) as source:
         _reproject_band(source, dst, dst_transform, Resampling.bilinear)
-    rgba = colorize(dst, spec)
+    image, transparency = _indexed_snow_image(dst)
     buffer = io.BytesIO()
-    Image.fromarray(rgba, mode="RGBA").save(buffer, format="PNG")
+    image.save(buffer, format="PNG", transparency=transparency, compress_level=6)
     return Response(
         content=buffer.getvalue(),
         media_type="image/png",

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
 import { getMapStyle, MT_HOOD_CENTER, MT_HOOD_INITIAL_ZOOM } from "../lib/mapStyle";
+import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
 
 type MapViewProps = {
   snowTileUrl: string | null;
@@ -170,7 +171,8 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       map.addSource(next.sourceId, {
         type: "raster",
         tiles: [snowTileUrl],
-        tileSize: 256
+        tileSize: SNOW_TILE_SIZE,
+        maxzoom: SNOW_MAX_TILE_ZOOM
       });
       map.addLayer({
         id: next.layerId,
@@ -214,7 +216,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       if (!nextSnowTileUrl || nextSnowTileUrl === snowTileUrl) return;
       const sequence = ++sourceSequenceRef.current;
       const next = { sourceId: `snow-depth-source-${sequence}`, layerId: `snow-depth-layer-${sequence}`, url: nextSnowTileUrl };
-      map.addSource(next.sourceId, { type: "raster", tiles: [nextSnowTileUrl], tileSize: 256 });
+      map.addSource(next.sourceId, {
+        type: "raster",
+        tiles: [nextSnowTileUrl],
+        tileSize: SNOW_TILE_SIZE,
+        maxzoom: SNOW_MAX_TILE_ZOOM
+      });
       map.addLayer({ id: next.layerId, type: "raster", source: next.sourceId, paint: { "raster-opacity": 0, "raster-fade-duration": 0, "raster-resampling": "linear" } });
       map.setPaintProperty(next.layerId, "raster-opacity-transition", { duration: 0, delay: 0 });
       preloadedSnowRef.current = next;
