@@ -12,6 +12,12 @@ I started this project because I kept running into the same problem when plannin
 
 That matters whether I’m looking for snow for a cross-country ski or hoping a gravel bike route will stay clear of it. A route can cross a snowy region and still have stretches where the snow has melted, or where aspect, elevation, and tree cover have left very different conditions. I wanted a closer look at where snow is likely to stick around along the routes I actually care about.
 
+### Forecast progression
+
+In this captured example, the map advances through forecast frames in 12-hour steps, from Sat, Dec 12 at 10:00 PM PST to Wed, Dec 16 at 10:00 AM PST. The animation shows the modeled snow-depth pattern changing across slopes and ridgelines as the forecast time advances. These are model estimates, not observed snow conditions.
+
+![Animation of modeled Mt. Hood snow depth at successive forecast times](docs/images/mt-hood-snow-depth-forecast.webp)
+
 ### Example: Mt. Hood Meadows
 
 OpenSnow also provides an estimated snow-depth map. The map above shows sharper terrain-linked variation across nearby slopes and ridgelines at this zoom. The OpenSnow map below shows the same kind of quantity—estimated snow depth in inches—but uses different inputs and a different legend. These captures are three hours apart, so the comparison illustrates differences in spatial detail, not which estimate is more accurate. The project’s 30 m grid adds modeled terrain variation to coarser snow data; it does not represent independent snow observations at 30 m.
