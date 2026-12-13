@@ -1,8 +1,8 @@
 # Mt. Hood Snow-Depth Estimates
 
-[Open the live map](https://snow-coverage-beta.pages.dev/)
-
 ![Mt. Hood Snow Depth Estimate map](docs/images/mt-hood-local-estimate-cropped.webp)
+
+<h3 align="center"><a href="https://snow-coverage-beta.pages.dev/">Open the live map →</a></h3>
 
 Mt. Hood Snow-Depth Estimates is an interactive map of modeled current and forecast snow depth across the Mt. Hood pilot area. It combines a snowpack baseline, forecast weather, and terrain and tree-cover adjustments to estimate where snow may persist or melt across nearby slopes. The 30 m grid shows modeled local variation; it does not mean snow conditions are observed at that resolution.
 
@@ -18,15 +18,13 @@ Watch the modeled snowpack melt back, then build again as new snowfall arrives. 
 
 ![Animation of modeled Mt. Hood snow depth at successive forecast times](docs/images/mt-hood-snow-depth-forecast.webp)
 
-### Example: Mt. Hood Meadows
+### Snow-depth comparison with OpenSnow
 
 The value of this map is the local detail: snow depth can change sharply across a ridge or between nearby slopes. That can help you spot routes likely to hold snow for skiing or areas that may be clear enough for gravel biking. It’s a planning aid, not a trail-condition report.
 
 ![OpenSnow estimated snow-depth map](docs/images/mt-hood-opensnow-cropped.webp)
 
-*Example comparison captured Dec 12–13. Both maps show estimated snow depth in inches; capture times differ by three hours. The project map is experimental and has not been validated against local snow-depth observations.*
-
-A localized snow-depth estimate can help answer practical planning questions: does a route look like it may hold enough snow for skiing, or is a gravel ride likely to avoid it? It’s a planning signal to investigate further, not a guarantee of trail conditions.
+*Mt. Hood snow-depth comparison captured Dec 12–13.*
 
 ## What the project does
 
