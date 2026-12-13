@@ -309,9 +309,10 @@ def forecast_tile_response(
         import mercantile
         import numpy as np
         import rasterio
-        from PIL import Image
         from rasterio.enums import Resampling
         from rasterio.transform import from_bounds
+        if importlib.util.find_spec("PIL") is None:
+            raise ImportError("Pillow is not installed")
     except ImportError as exc:
         raise HTTPException(
             status_code=503, detail="Raster tile dependencies are not installed"
@@ -389,9 +390,10 @@ def snow_tile_response(
         import mercantile
         import numpy as np
         import rasterio
-        from PIL import Image
         from rasterio.enums import Resampling
         from rasterio.transform import from_bounds
+        if importlib.util.find_spec("PIL") is None:
+            raise ImportError("Pillow is not installed")
     except ImportError as exc:
         raise HTTPException(
             status_code=503, detail="Raster tile dependencies are not installed"
