@@ -1,10 +1,10 @@
-# Mt. Hood Snow Coverage
+# Mt. Hood Snow-Depth Estimates
 
 [Open the live map](https://snow-coverage-beta.pages.dev/)
 
 > **App screenshot placeholder:** Add a full screenshot of the map here as `docs/images/mt-hood-app.png`.
 
-Mt. Hood Snow Coverage is an interactive map that estimates current and future snow depth across Mt. Hood. It combines public snow and weather data with local terrain and tree cover to show where snow is forecast to persist or melt on different slopes. This area-by-area view can help people choose routes where they want snow, such as for cross-country skiing, or avoid it, such as when gravel biking.
+Mt. Hood Snow-Depth Estimates is an interactive map of modeled current and forecast snow depth across the Mt. Hood pilot area. It combines a snowpack baseline, forecast weather, and terrain and tree-cover adjustments to estimate where snow may persist or melt across nearby slopes. The 30 m grid shows modeled local variation; it does not mean snow conditions are observed at that resolution.
 
 ## Why I built it
 
@@ -14,13 +14,15 @@ That matters whether I’m looking for snow for a cross-country ski or hoping a 
 
 ### Example: Mt. Hood Meadows
 
-The broad regional maps are helpful, but they can miss meaningful changes across nearby slopes. In the example below, this map estimates less snow near the Stadium lift than the OpenSnow map shows. That lower-snow pattern matches what I could see in the webcams. The NOAA map provides a useful view of the broader snow field for context.
+OpenSnow also provides an estimated snow-depth map. In the examples below, this project’s map shows sharper terrain-linked variation across nearby slopes and ridgelines at this zoom. The two maps show the same kind of quantity—estimated snow depth in inches—but use different inputs and legends. These captures are three hours apart, so the comparison illustrates differences in spatial detail, not which estimate is more accurate. The project’s 30 m grid adds modeled terrain variation to coarser snow data; it does not represent independent snow observations at 30 m.
 
-> **Comparison screenshot placeholder:** Add the local estimate, OpenSnow, and NOAA reference screenshots here. Suggested files: `docs/images/mt-hood-local-estimate.png`, `docs/images/mt-hood-opensnow.png`, and `docs/images/mt-hood-noaa-reference.png`.
->
-> *Example comparison for [date and time]. The project map is an experimental estimate, not a validated snow report. These maps are visual references and may use different inputs, timestamps, and color scales.*
+![Mt. Hood modeled snow-depth estimate](docs/images/mt-hood-local-estimate-cropped.png)
 
-A more localized estimate can help answer practical planning questions: does a route look like it may hold enough snow for skiing, or is a gravel ride likely to avoid it? It’s a planning signal to investigate further, not a guarantee of trail conditions.
+![OpenSnow estimated snow-depth map](docs/images/mt-hood-opensnow-cropped.png)
+
+*Example comparison captured Dec 12–13. Both maps show estimated snow depth in inches; capture times differ by three hours. The project map is experimental and has not been validated against local snow-depth observations.*
+
+A localized snow-depth estimate can help answer practical planning questions: does a route look like it may hold enough snow for skiing, or is a gravel ride likely to avoid it? It’s a planning signal to investigate further, not a guarantee of trail conditions.
 
 ## What the project does
 
@@ -35,7 +37,7 @@ A more localized estimate can help answer practical planning questions: does a r
 
 The pipeline downloads or accepts local inputs, aligns them to the Mt. Hood pilot grid, and builds a snow baseline from SNODAS depth and SWE. It then applies bounded adjustments based on terrain and canopy data and writes the resulting rasters and run metadata. The web map displays the current estimate and, when available, forecast frames.
 
-The forecast starts with the current snow-depth and SWE rasters. For future weather, it uses National Weather Service temperature and quantitative precipitation forecasts for a representative Mt. Hood location. It adjusts temperature by each grid cell's elevation, estimates snowfall and melt, then updates snow depth across the mapped cells in 12-hour steps. Unlike the resort-wide forecast view in the OpenSnow comparison, this shows how modeled coverage may vary across the area over time. The same NWS point forecast drives the pilot area, so the cell-by-cell detail comes from elevation adjustments and the modeled snowpack, not a separate weather forecast for every cell.
+The forecast starts with the current snow-depth and SWE rasters. For future weather, it uses National Weather Service temperature and quantitative precipitation forecasts for a representative Mt. Hood location. It adjusts temperature by each grid cell's elevation, estimates snowfall and melt, then updates snow depth across the mapped cells in 12-hour steps. The time slider displays these total snow-depth estimates over time. OpenSnow also has a 48-hour snowfall map with selectable windows; that layer shows new snowfall and is different from the estimated snow-depth layer used in the comparison above. The same NWS point forecast drives the pilot area, so the cell-by-cell detail comes from elevation adjustments and the modeled snowpack, not a separate weather forecast for every cell.
 
 The forecast currently uses a 6.5 °C/km temperature lapse rate, a 10:1 snow-to-liquid ratio, and a temperature-index melt estimate. These are configurable assumptions in a first-pass model, not a calibrated local forecast. Forecast frames stop where the available NWS data no longer supports them.
 
