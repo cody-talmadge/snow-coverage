@@ -18,7 +18,7 @@ Current settings are saved as immutable `data/admin/model-configs/config-NNNN.js
 
 `POST /api/admin/recalculate` accepts no command, path, or config values from the browser. It pins the two saved config versions and runs the fixed `snow-melt-static publish-sequence --region mt_hood` task with `shell=False`. Configure `SNOW_MELT_JOB_MODE=local` and an executable absolute `SNOW_MELT_PIPELINE_PYTHON` (or use `apps/pipeline/.venv/bin/python`). The API records queued/running/success/failure states and the last error under `data/admin/jobs/`. The pipeline stores immutable current raster runs and forecast frame rasters/manifests, validates grids, counts, checksums, and values, then atomically switches `latest-publication.json`. Failed generation leaves the previously published pointer active. Public forecast metadata and tiles are served from that publication.
 
-The forecast currently uses [NWS `forecastGridData`](https://www.weather.gov/documentation/services-web-api) weather from a representative Mt. Hood point and applies the configured lapse rate, snow ratio, and temperature-index melt uniformly across the pilot region with elevation adjustment. It requires complete NWS temperature coverage through the configured horizon and quantitative precipitation data; unavailable NWS inputs fail the job without promotion. This is a first-pass heuristic and has not been validated as an operational forecast.
+The forecast uses gridded National Weather Service temperature and precipitation. See the [snow model notes](snow-model.md) for how the pipeline applies the forecast settings and handles missing weather data.
 
 ## GCP deployment status
 
