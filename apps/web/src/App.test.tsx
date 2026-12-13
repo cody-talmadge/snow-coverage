@@ -3,7 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { sampleSnowTile } from "./lib/snowTileColor";
 
-vi.mock("./lib/snowTileColor", () => ({ sampleSnowTile: vi.fn(async () => 4) }));
+vi.mock("./lib/snowTileColor", () => ({
+  sampleSnowTile: vi.fn(async () => 4),
+  SNOW_TILE_SIZE: 512,
+  SNOW_MAX_TILE_ZOOM: 11
+}));
 
 const remove = vi.fn();
 const addControl = vi.fn();
