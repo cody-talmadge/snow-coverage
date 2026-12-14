@@ -21,6 +21,36 @@ body {
   font-size: 12px;
 }
 
+/* Keep MapLibre's navigation buttons legible over the dark map UI. */
+.maplibregl-ctrl-group {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 0.75rem;
+  background: rgb(20 29 30 / 95%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+}
+
+.maplibregl-ctrl-group button {
+  background-color: transparent;
+}
+
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid rgb(255 255 255 / 14%);
+}
+
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+
+.maplibregl-ctrl-group button:hover {
+  background-color: rgb(255 255 255 / 12%);
+}
+
+.maplibregl-ctrl-group button:focus-visible {
+  outline: 2px solid #9bd8ea;
+  outline-offset: -2px;
+}
+
 .snow-legend {
   margin-top: 0.7rem;
   padding-top: 0.65rem;
