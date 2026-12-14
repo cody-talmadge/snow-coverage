@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
-import { getMapStyle, MT_HOOD_CENTER, MT_HOOD_INITIAL_ZOOM } from "../lib/mapStyle";
+import { getMapStyle } from "../lib/mapStyle";
+import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
 
 type MapViewProps = {
@@ -33,11 +34,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       return;
     }
 
+    const initialLocation = getInitialMapLocation(window.location.hash);
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: getMapStyle(),
-      center: MT_HOOD_CENTER,
-      zoom: MT_HOOD_INITIAL_ZOOM,
+      center: initialLocation.center,
+      zoom: initialLocation.zoom,
       attributionControl: false
     });
     const failedSources = failedSourcesRef.current;
@@ -103,6 +105,18 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       onHover({ lat: event.lngLat.lat, lon: event.lngLat.lng, zoom: map.getZoom() });
     });
     map.on("mouseout", () => onHover(null));
+    map.on("moveend", () => {
+      const center = map.getCenter();
+      const hash = formatMapLocation(map.getZoom(), center.lat, center.lng);
+      if (window.location.hash !== hash) {
+        window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+      }
+    });
+    const syncMapFromHash = () => {
+      const location = parseMapLocation(window.location.hash);
+      if (location) map.jumpTo({ center: location.center, zoom: location.zoom });
+    };
+    window.addEventListener("hashchange", syncMapFromHash);
     mapRef.current = map;
 
     return () => {
@@ -110,6 +124,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       pendingSnowRef.current = null;
       preloadedSnowRef.current = null;
       failedSources.clear();
+      window.removeEventListener("hashchange", syncMapFromHash);
       map.remove();
       mapRef.current = null;
     };
