@@ -60,7 +60,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       onTileStatus?.("loaded");
     };
 
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
+    map.addControl(new maplibregl.NavigationControl(), "top-right");
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
