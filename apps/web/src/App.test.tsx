@@ -109,6 +109,19 @@ describe("App", () => {
     });
   });
 
+  it("keeps the About link in sync with the map location", () => {
+    window.history.replaceState(null, "", "/?view=1#9/45/-122");
+    render(<App />);
+    const link = screen.getByRole("link", { name: "About & FAQ" });
+    expect(link).toHaveAttribute("href", "/about?view=1#9/45/-122");
+    act(() => {
+      window.history.replaceState(null, "", "/?view=1#10/45.3/-121.7");
+      window.dispatchEvent(new Event("snow-map-location-changed"));
+    });
+    expect(link).toHaveAttribute("href", "/about?view=1#10/45.3/-121.7");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("requests latest metadata from the backend", async () => {
     render(<App />);
 
@@ -128,7 +141,7 @@ describe("App", () => {
       return { ok: true, json: async () => payload };
     }));
     render(<App />);
-    expect(await screen.findByRole("button", { name: "Admin" })).toHaveClass("top-[7.5rem]");
+    expect(await screen.findByRole("button", { name: "Admin" })).toHaveClass("top-[11rem]");
   });
 
   it("hides Admin when Cloudflare access is denied", async () => {
