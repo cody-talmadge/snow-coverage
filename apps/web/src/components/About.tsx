@@ -1,0 +1,37 @@
+const repo = "https://github.com/cody-talmadge/snow-coverage";
+
+export function About() {
+  return <main className="about-page">
+    <div className="about-content">
+      <a className="about-back" href={`/${window.location.search}${window.location.hash}`}>← Back to the map</a>
+      <p className="about-eyebrow">Mt. Hood · Oregon</p>
+      <h1>About the snow map</h1>
+      <p className="about-lead">An experimental way to explore where snow may be lingering or changing around Mt. Hood.</p>
+      <section>
+        <h2>Why this map?</h2>
+        <p>I built this map to help plan Nordic skiing and gravel rides, and to explore hiking routes as snow melts. The colors show estimated total snow depth, not a field measurement or a guarantee that a route is passable.</p>
+      </section>
+      <section>
+        <h2>Where does the snow estimate come from?</h2>
+        <p>Daily <a href="https://nsidc.org/data/g02158/versions/1">SNODAS</a> snow depth and snow water equivalent data start at roughly 1 km resolution. The model uses <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> elevation and <a href="https://www.mrlc.gov/">NLCD</a> tree canopy to adjust the estimate for terrain on a 30 m grid. That finer grid does not mean snow was measured every 30 m.</p>
+        <p>Forecast frames use <a href="https://www.weather.gov/mdl/ndfd_home">National Weather Service NDFD</a> temperature and precipitation to estimate snowfall and melt. Basemap attribution appears on the map.</p>
+      </section>
+      <section>
+        <h2>How fresh are the frames?</h2>
+        <p>The system attempts a daily update, with retries when new data is not ready. A failed or missing update can leave an older publication in place. Check the times on the map; old frames may no longer represent current conditions.</p>
+        <p>The default forecast uses 12-hour intervals and reaches up to seven days only when the needed weather data is available. It may be shorter or unavailable. The initial snow estimate is held unchanged until forecast weather begins.</p>
+      </section>
+      <section>
+        <h2>Can I rely on a clear road or trail?</h2>
+        <p>No. These estimates have not been validated as a local forecast. Snow can vary within a grid cell, and the model does not account for plowing, grooming, closures, road maintenance, or all local conditions. It is not avalanche, road safety, or route guidance. Check current conditions and official road, trail, weather, and avalanche information before going.</p>
+        <p>Coverage is limited to the Mt. Hood pilot area; a transparent or missing layer does not establish that a place is snow-free.</p>
+      </section>
+      <section>
+        <h2>Feedback and project details</h2>
+        <p>Share feedback or report an issue through <a href={`${repo}/issues`}>GitHub issues</a>, or visit the <a href={repo}>project repository</a> for the model notes and source code. Issues are public, so avoid posting private information.</p>
+        <p>The map can request your device location when you choose “Locate me.” Map and inspection requests reach the services used to provide them. The project does not currently provide an in-app feedback or reporting form; provider logs and any externally configured analytics are outside what this repository establishes.</p>
+      </section>
+      <a className="about-back" href={`/${window.location.search}${window.location.hash}`}>← Back to the map</a>
+    </div>
+  </main>;
+}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapView } from "./components/MapView";
 import { AdminConsole } from "./components/AdminConsole";
+import { About } from "./components/About";
 import {
   fetchLatestForecast,
   fetchLatestMetadata,
@@ -75,6 +76,17 @@ function formatHorizon(snapshot: ForecastSnapshot, snapshots: ForecastSnapshot[]
 }
 
 export function App() {
+  return window.location.pathname.replace(/\/$/, "") === "/about" ? <About /> : <MapApp />;
+}
+
+function MapApp() {
+  const [mapUrlSuffix, setMapUrlSuffix] = useState(() => window.location.search + window.location.hash);
+  useEffect(() => {
+    const update = () => setMapUrlSuffix(window.location.search + window.location.hash);
+    window.addEventListener("hashchange", update);
+    window.addEventListener("snow-map-location-changed", update);
+    return () => { window.removeEventListener("hashchange", update); window.removeEventListener("snow-map-location-changed", update); };
+  }, []);
   const [metadata, setMetadata] = useState<ModelMetadata | null>(null);
   const [metadataLoading, setMetadataLoading] = useState(true);
   const [metadataError, setMetadataError] = useState<string | null>(null);
@@ -255,6 +267,8 @@ export function App() {
       <header className="snow-map-header absolute left-3 top-3 z-10 rounded-2xl px-4 py-3 sm:left-5 sm:top-5">
         <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
         <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow Depth Estimate</h1>
+        <p className="mt-1 max-w-[15rem] text-xs leading-relaxed text-white/80">Experimental snow estimates for exploring Mt. Hood. Check conditions before you go.</p>
+        <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
       </header>
 
       {inspectLoading || inspectError || inspect ? (

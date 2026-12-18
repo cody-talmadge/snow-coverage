@@ -228,7 +228,7 @@ export function AdminConsole() {
 
   return (
     <>
-      {accessAllowed ? <button type="button" onClick={() => setOpen(!open)} className="absolute right-3 top-[7.5rem] z-20 rounded-md border border-white/80 bg-white/95 px-3 py-2 text-sm font-medium text-pine shadow-lg sm:right-4" aria-expanded={open}>
+      {accessAllowed ? <button type="button" onClick={() => setOpen(!open)} className="absolute right-3 top-[11rem] z-20 rounded-md border border-white/80 bg-white/95 px-3 py-2 text-sm font-medium text-pine shadow-lg sm:right-4" aria-expanded={open}>
         {open ? "Close admin" : "Admin"}
       </button> : null}
       {open && accessAllowed ? (

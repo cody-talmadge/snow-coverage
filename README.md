@@ -12,6 +12,10 @@ Explore estimated snow depth around Mt. Hood and see how it may change as snow m
 
 I built this to plan cross-country ski and gravel bike routes around Mt. Hood. Snow can hold on one slope while a nearby valley clears. Click a spot to see its current estimated depth, or drag the timeline to see where snow may melt back or build up again.
 
+The [About & FAQ page](https://snow-coverage-beta.pages.dev/about) explains the data, refresh timing, and limits. For feedback or problem reports, use [GitHub issues](https://github.com/cody-talmadge/snow-coverage/issues); reports there are public.
+
+The map covers the Mt. Hood pilot area, not every route or road. It does not model road maintenance, plowing, grooming, or closures. Check current conditions and official road, trail, weather, and avalanche information before heading out.
+
 ## Architecture
 
 ```mermaid
@@ -55,7 +59,7 @@ Follow the valleys west of Mt. Hood along US 26, then look across the ridges tow
 
 The model starts with daily SNODAS snow data at roughly 1 km resolution and uses elevation, slope, aspect, solar exposure, and tree cover to estimate variation on a 30 m grid. The fine detail comes from terrain adjustments applied to coarser inputs. The forecast uses gridded National Weather Service temperature and precipitation, adjusts temperature by elevation, and updates total snow depth with estimated snowfall and melt. The default timeline uses 12-hour frames and can extend up to seven days when weather data supports it.
 
-The map is a planning aid. It has yet to be validated against field observations as a local forecast. See the [snow model notes](docs/snow-model.md) for source data, default coefficients, and how the model handles missing forecast coverage.
+Daily publication is attempted with retries; unavailable inputs or failed validation can leave an older release in place. Check the displayed frame times. Older frames may not reflect current conditions. The map is a planning aid. It has yet to be validated against field observations as a local forecast. See the [snow model notes](docs/snow-model.md) for source data, default coefficients, and how the model handles missing forecast coverage.
 
 ## Run locally
 

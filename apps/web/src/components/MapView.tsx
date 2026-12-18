@@ -136,6 +136,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         suppressNextUrlSyncRef.current = false;
       } else if (window.location.hash !== hash) {
         window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
+        window.dispatchEvent(new Event("snow-map-location-changed"));
       }
     });
     const syncMapFromHash = () => {
