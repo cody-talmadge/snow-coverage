@@ -48,7 +48,8 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
 function formatDepthInches(value: number | null | undefined) {
   if (value === null || value === undefined) return "Unavailable";
   if (value === 0) return "0 in";
-  return value < 0.1 ? `${value.toFixed(2)} in` : `${value.toFixed(1)} in`;
+  const rounded = value.toFixed(1);
+  return Number(rounded) === 0 ? "<0.1 in" : `${rounded} in`;
 }
 
 function formatFeet(meters: number | null | undefined) {
