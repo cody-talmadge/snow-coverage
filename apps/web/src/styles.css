@@ -58,10 +58,16 @@ body {
   color: white;
   box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
-.location-control-button { display: grid; place-items: center; }
+.location-control-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  line-height: 0;
+}
 .location-control-button:hover { background: rgb(255 255 255 / 12%); }
 .location-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
-.location-control-icon { width: 20px; height: 20px; color: white; }
+.location-control-icon { display: block; flex: none; width: 20px; height: 20px; color: white; }
 .location-message { max-width: 20rem; padding: 0.65rem 0.75rem; font-size: 0.75rem; line-height: 1.4; }
 
 .snow-legend {
@@ -112,18 +118,18 @@ body {
 .snow-play-icon { margin-left: 2px; font-size: 0.7rem; }
 .snow-play:hover, .snow-info summary:hover { background: rgb(255 255 255 / 12%); }
 .snow-play:disabled { opacity: 0.4; }
-.snow-play:focus-visible, .snow-info summary:focus-visible, .snow-tick:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; }
-.snow-slider-wrap { position: relative; padding-bottom: 0.45rem; }
-.snow-time-slider { display: block; width: 100%; height: 1.05rem; margin: 0; appearance: none; background: transparent; cursor: pointer; }
+.snow-play:focus-visible, .snow-info summary:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; }
+.snow-slider-wrap { position: relative; }
+.snow-time-slider { display: block; width: 100%; height: 2.75rem; margin: 0; appearance: none; background: transparent; cursor: pointer; }
 .snow-time-slider::-webkit-slider-runnable-track { height: 3px; border-radius: 999px; background: #78908e; }
 .snow-time-slider::-moz-range-track { height: 3px; border-radius: 999px; background: #78908e; }
 .snow-time-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4.5px; appearance: none; border: 2px solid #dff7ff; border-radius: 50%; background: #4bb4d2; box-shadow: 0 0 0 2px #1a292a; }
 .snow-time-slider::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid #dff7ff; border-radius: 50%; background: #4bb4d2; box-shadow: 0 0 0 2px #1a292a; }
 .snow-time-slider:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; border-radius: 4px; }
-.snow-ticks { position: absolute; right: 6px; bottom: 0; left: 6px; display: flex; justify-content: space-between; }
-.snow-tick { width: 12px; height: 8px; margin: 0 -6px; background: transparent; cursor: pointer; }
+.snow-ticks { position: absolute; top: 50%; right: 6px; left: 6px; display: flex; align-items: center; justify-content: space-between; transform: translateY(-50%); pointer-events: none; }
+.snow-tick { width: 12px; height: 8px; margin: 0 -6px; }
 .snow-tick::after { display: block; width: 2px; height: 5px; margin: auto; border-radius: 1px; background: #80918e; content: ""; }
-.snow-tick:hover::after, .snow-tick.is-selected::after { background: #9dddf0; }
+.snow-tick.is-selected::after { background: #9dddf0; }
 .snow-info { position: static; align-self: flex-end; margin-bottom: 0.35rem; }
 .snow-info summary { display: grid; width: 1.5rem; height: 1.5rem; place-items: center; border: 1px solid rgb(255 255 255 / 35%); border-radius: 50%; color: #dce8e5; font-size: 0.75rem; font-weight: 700; cursor: pointer; list-style: none; }
 .snow-info summary::-webkit-details-marker { display: none; }
