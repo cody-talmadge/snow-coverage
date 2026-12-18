@@ -33,6 +33,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const failedSourcesRef = useRef(new Set<string>());
   const sourceSequenceRef = useRef(0);
   const suppressNextUrlSyncRef = useRef(false);
+  const locateMeRef = useRef<() => void>(() => {});
   const [locationMessage, setLocationMessage] = useState("");
 
   useEffect(() => {
@@ -67,6 +68,23 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     };
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+    const locationControl: maplibregl.IControl = {
+      onAdd() {
+        const container = document.createElement("div");
+        container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "location-control-button";
+        button.setAttribute("aria-label", "Locate me");
+        button.setAttribute("title", "Locate me");
+        button.innerHTML = '<svg class="location-control-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+        button.addEventListener("click", () => locateMeRef.current());
+        container.appendChild(button);
+        return container;
+      },
+      onRemove() {}
+    };
+    map.addControl(locationControl, "top-right");
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
@@ -167,6 +185,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       setLocationMessage(getLocationFailureMessage(error));
     });
   };
+  locateMeRef.current = locateMe;
 
   useEffect(() => {
     const map = mapRef.current;
@@ -285,10 +304,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
 
   return <div className="relative h-full w-full">
     <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
-    <div className="absolute right-3 top-20 z-10 flex max-w-[min(20rem,calc(100%-1.5rem))] flex-col items-end gap-2 sm:right-5">
-      <button type="button" className="location-button" onClick={locateMe}>◎ <span>Locate me</span></button>
-      {locationMessage ? <p className="location-message" role="status">{locationMessage}</p> : null}
-    </div>
+    {locationMessage ? <p className="location-message absolute right-3 top-52 z-10 max-w-[min(20rem,calc(100%-1.5rem))] sm:right-5" role="status">{locationMessage}</p> : null}
   </div>;
 }
 

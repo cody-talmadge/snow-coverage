@@ -51,16 +51,17 @@ body {
   outline-offset: -2px;
 }
 
-.location-button, .location-message {
+.location-message {
   border: 1px solid rgb(255 255 255 / 16%);
   border-radius: 0.75rem;
   background: rgb(20 29 30 / 95%);
   color: white;
   box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
-.location-button { padding: 0.65rem 0.85rem; font-size: 0.875rem; font-weight: 650; }
-.location-button:hover { background: #263b3c; }
-.location-button:focus-visible, .share-location input:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 2px; }
+.location-control-button { display: grid; place-items: center; }
+.location-control-button:hover { background: rgb(255 255 255 / 12%); }
+.location-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
+.location-control-icon { width: 20px; height: 20px; color: white; }
 .location-message { max-width: 20rem; padding: 0.65rem 0.75rem; font-size: 0.75rem; line-height: 1.4; }
 
 .snow-legend {
