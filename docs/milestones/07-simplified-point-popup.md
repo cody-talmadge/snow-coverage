@@ -1,6 +1,6 @@
 # 07 · Simplified point popup
 
-The public map popup leads with estimated depth in inches, elevation in feet, and the selected frame's valid time in Pacific time. Forecast selections query the forecast point endpoint with the clicked latitude/longitude and selected frame index. Current and held SNODAS frames use current point inspection. Zero depth is shown as `0 in · no snow`; raster nodata is shown as unavailable; an out-of-coverage response is explained separately. Loading and request failures have distinct messages. The panel fits narrow viewports, scrolls when needed, focuses its close control when opened, and dismisses with Escape.
+The public map popup shows only estimated depth in inches and elevation in feet. The selected frame's valid time remains on the map timeline. A visible marker stays at the most recently clicked map point. Forecast selections query the forecast point endpoint with the clicked latitude/longitude and selected frame index. Current and held SNODAS frames use current point inspection. Zero depth is shown as `0 in · no snow`; raster nodata is shown as unavailable; an out-of-coverage response is explained separately. Loading and request failures have distinct messages. The dark panel uses a fixed compact size, fits narrow viewports, scrolls diagnostics when opened, focuses its close control when opened, and dismisses with Escape.
 
 Probability, class, baseline depth, SWE, and terrain diagnostics remain under a collapsed Developer diagnostics disclosure. The API continues to return the detailed values for developers.
 

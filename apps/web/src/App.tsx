@@ -318,12 +318,10 @@ function MapApp() {
       </header>
 
       {inspectLocation ? <SnowInspectPopup
-        coordinates={inspectLocation}
         state={inspectState}
         inspect={inspect}
         depthIn={forecastDepthIn}
         isForecast={Boolean(selectedSnapshot && selectedSnapshot.step > 0 && !selectedSnapshot.held)}
-        validTime={selectedSnapshot?.validTime ?? sourceTime ?? metadata?.runTimestamp ?? null}
         onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
       /> : null}
 
