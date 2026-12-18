@@ -34,7 +34,15 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const sourceSequenceRef = useRef(0);
   const suppressNextUrlSyncRef = useRef(false);
   const locateMeRef = useRef<() => void>(() => {});
+  const dismissLocationMessageRef = useRef<() => void>(() => {});
   const [locationMessage, setLocationMessage] = useState("");
+
+  useEffect(() => {
+    if (!locationMessage) return;
+
+    const timeout = window.setTimeout(() => setLocationMessage(""), 15_000);
+    return () => window.clearTimeout(timeout);
+  }, [locationMessage]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -123,6 +131,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       }
     });
     map.on("click", (event) => {
+      dismissLocationMessageRef.current();
       onInspect(event.lngLat.lat, event.lngLat.lng);
     });
     map.on("mousemove", (event) => {
@@ -187,6 +196,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     });
   };
   locateMeRef.current = locateMe;
+  dismissLocationMessageRef.current = () => setLocationMessage("");
 
   useEffect(() => {
     const map = mapRef.current;
