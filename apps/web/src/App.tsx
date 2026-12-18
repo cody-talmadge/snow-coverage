@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { MapView } from "./components/MapView";
 import { AdminConsole } from "./components/AdminConsole";
 import { About } from "./components/About";
@@ -259,6 +259,25 @@ function MapApp() {
     ? `${showingHeld ? "Unchanged SNODAS estimate" : selectedSnapshot.step === 0 ? estimateLabel : (selectedSnapshot.label === "Analysis-based estimate" || selectedSnapshot.label === "Estimate with forecast-filled weather") ? selectedSnapshot.label : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? sourceTime ?? metadata?.runTimestamp)}`
     : "Current snow estimate; no forecast frames available";
 
+  const selectTimelinePosition = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (bounds.width <= 0) return;
+    const progress = Math.min(Math.max((event.clientX - bounds.left) / bounds.width, 0), 1);
+    setPlaying(false);
+    selectIndex(Math.round(progress * (usableSnapshots.length - 1)));
+  };
+  const handleTimelinePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    selectTimelinePosition(event);
+  };
+  const handleTimelinePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) selectTimelinePosition(event);
+  };
+  const handleTimelinePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) event.currentTarget.releasePointerCapture?.(event.pointerId);
+  };
+
   return (
     <main className="relative h-full min-h-[34rem] w-full overflow-hidden bg-snow">
       <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} />
@@ -267,7 +286,6 @@ function MapApp() {
       <header className="snow-map-header absolute left-3 top-3 z-10 rounded-2xl px-4 py-3 sm:left-5 sm:top-5">
         <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
         <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow Depth Estimate</h1>
-        <p className="mt-1 max-w-[15rem] text-xs leading-relaxed text-white/80">Experimental snow estimates for exploring Mt. Hood. Check conditions before you go.</p>
         <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
       </header>
 
@@ -294,8 +312,8 @@ function MapApp() {
               <div className="flex items-center gap-2 text-xs font-semibold"><span className="text-white/65">Snow</span><span aria-hidden="true" className="text-white/30">·</span><span className="tabular-nums text-sky-200" aria-live="polite">{formatTime(selectedSnapshot?.validTime ?? sourceTime ?? metadata?.runTimestamp, { weekday: "short" })}</span></div>
               <div className="snow-slider-wrap">
                 <input id="snow-time-slider" aria-label="Snow coverage time" aria-valuetext={sliderValueText} type="range" min={0} max={usableSnapshots.length - 1} step={1} value={selectedIndex} onChange={(event) => { setPlaying(false); selectIndex(Number(event.target.value)); }} className="snow-time-slider" />
-                <div className="snow-ticks" aria-label="Available times">
-                  {usableSnapshots.map((snapshot, index) => <button key={`${snapshot.validTime}-${index}`} type="button" tabIndex={-1} className={`snow-tick ${index === selectedIndex ? "is-selected" : ""}`} title={formatTime(snapshot.validTime, { weekday: "short" })} aria-label={`Show ${formatTime(snapshot.validTime, { weekday: "short" })}`} onClick={() => { setPlaying(false); selectIndex(index); }} />)}
+                <div className="snow-ticks" aria-label="Available times" onPointerDown={handleTimelinePointerDown} onPointerMove={handleTimelinePointerMove} onPointerUp={handleTimelinePointerUp} onPointerCancel={handleTimelinePointerUp}>
+                  {usableSnapshots.map((snapshot, index) => <button key={`${snapshot.validTime}-${index}`} type="button" tabIndex={-1} className={`snow-tick ${index === selectedIndex ? "is-selected" : ""}`} style={{ left: `${(index / (usableSnapshots.length - 1)) * 100}%` }} title={formatTime(snapshot.validTime, { weekday: "short" })} aria-label={`Show ${formatTime(snapshot.validTime, { weekday: "short" })}`} onClick={() => { setPlaying(false); selectIndex(index); }} />)}
                 </div>
               </div>
             </div>
