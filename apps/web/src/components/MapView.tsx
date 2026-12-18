@@ -17,6 +17,9 @@ const SNOW_LAYER_OPACITY = 1;
 const LOCATION_SOURCE = "device-location";
 const LOCATION_POINT = "device-location-point";
 const LOCATION_ACCURACY = "device-location-accuracy";
+const INSPECT_POINT_SOURCE = "selected-inspection-point";
+const INSPECT_POINT_HALO = "selected-inspection-point-halo";
+const INSPECT_POINT_CENTER = "selected-inspection-point-center";
 
 type SnowLayerRef = {
   sourceId: string;
@@ -135,6 +138,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     });
     map.on("click", (event) => {
       dismissLocationMessageRef.current();
+      showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
       onInspect(event.lngLat.lat, event.lngLat.lng);
     });
     map.on("mousemove", (event) => {
@@ -270,6 +274,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
           "raster-resampling": "linear"
         }
       });
+      bringInspectionPointToFront(map);
       map.setPaintProperty(next.layerId, "raster-opacity-transition", { duration: 0, delay: 0 });
 
       if (activeSnowRef.current) {
@@ -309,6 +314,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         maxzoom: SNOW_MAX_TILE_ZOOM
       });
       map.addLayer({ id: next.layerId, type: "raster", source: next.sourceId, paint: { "raster-opacity": 0, "raster-fade-duration": 0, "raster-resampling": "linear" } });
+      bringInspectionPointToFront(map);
       map.setPaintProperty(next.layerId, "raster-opacity-transition", { duration: 0, delay: 0 });
       preloadedSnowRef.current = next;
     };
@@ -320,6 +326,37 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
     {locationMessage ? <p className="location-message absolute left-1/2 top-1/2 z-10 w-max max-w-[min(20rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2" role="status">{locationMessage}</p> : null}
   </div>;
+}
+
+function showInspectionPoint(map: maplibregl.Map, lat: number, lon: number) {
+  const data: GeoJSON.FeatureCollection<GeoJSON.Point> = {
+    type: "FeatureCollection",
+    features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [lon, lat] } }]
+  };
+  const source = map.getSource(INSPECT_POINT_SOURCE) as maplibregl.GeoJSONSource | undefined;
+  if (source) {
+    source.setData(data);
+    return;
+  }
+
+  map.addSource(INSPECT_POINT_SOURCE, { type: "geojson", data });
+  map.addLayer({
+    id: INSPECT_POINT_HALO,
+    type: "circle",
+    source: INSPECT_POINT_SOURCE,
+    paint: { "circle-radius": 10, "circle-color": "#14201f", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.5 }
+  });
+  map.addLayer({
+    id: INSPECT_POINT_CENTER,
+    type: "circle",
+    source: INSPECT_POINT_SOURCE,
+    paint: { "circle-radius": 3.5, "circle-color": "#9bd8ea", "circle-stroke-color": "#14201f", "circle-stroke-width": 1 }
+  });
+}
+
+function bringInspectionPointToFront(map: maplibregl.Map) {
+  if (map.getLayer(INSPECT_POINT_HALO)) map.moveLayer(INSPECT_POINT_HALO);
+  if (map.getLayer(INSPECT_POINT_CENTER)) map.moveLayer(INSPECT_POINT_CENTER);
 }
 
 function removeSnowLayer(map: maplibregl.Map, layer: SnowLayerRef) {

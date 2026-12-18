@@ -215,11 +215,15 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("slider", { name: "Snow coverage time" });
     act(() => mapEvents.click({ lngLat: { lat: 45.3, lng: -121.7 } }));
+    expect(addSource).toHaveBeenCalledWith("selected-inspection-point", expect.objectContaining({
+      type: "geojson",
+      data: expect.objectContaining({ features: [expect.objectContaining({ geometry: { type: "Point", coordinates: [-121.7, 45.3] } })] })
+    }));
     expect(await screen.findByText("8.0 in")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Show.*10:00 AM PST/ }));
     expect(await screen.findByText("12.4 in")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith("/api/forecast/inspect?frame=1&lat=45.3&lon=-121.7");
-    expect(screen.getByText("45.3000°, -121.7000°")).toBeInTheDocument();
+    expect(screen.queryByText("Dec 7, 2026")).not.toBeInTheDocument();
   });
 
   it("distinguishes the SNODAS snapshot from processing and discloses the weather gap", async () => {
