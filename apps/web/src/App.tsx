@@ -280,8 +280,8 @@ export function App() {
               <div className="flex items-center gap-2 text-xs font-semibold"><span className="text-white/65">Snow</span><span aria-hidden="true" className="text-white/30">·</span><span className="tabular-nums text-sky-200" aria-live="polite">{formatTime(selectedSnapshot?.validTime ?? sourceTime ?? metadata?.runTimestamp, { weekday: "short" })}</span></div>
               <div className="snow-slider-wrap">
                 <input id="snow-time-slider" aria-label="Snow coverage time" aria-valuetext={sliderValueText} type="range" min={0} max={usableSnapshots.length - 1} step={1} value={selectedIndex} onChange={(event) => { setPlaying(false); selectIndex(Number(event.target.value)); }} className="snow-time-slider" />
-                <div className="snow-ticks" aria-hidden="true">
-                  {usableSnapshots.map((snapshot, index) => <span key={`${snapshot.validTime}-${index}`} className={`snow-tick ${index === selectedIndex ? "is-selected" : ""}`} />)}
+                <div className="snow-ticks" aria-label="Available times">
+                  {usableSnapshots.map((snapshot, index) => <button key={`${snapshot.validTime}-${index}`} type="button" tabIndex={-1} className={`snow-tick ${index === selectedIndex ? "is-selected" : ""}`} title={formatTime(snapshot.validTime, { weekday: "short" })} aria-label={`Show ${formatTime(snapshot.validTime, { weekday: "short" })}`} onClick={() => { setPlaying(false); selectIndex(index); }} />)}
                 </div>
               </div>
             </div>
