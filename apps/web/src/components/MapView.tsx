@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { getMapStyle } from "../lib/mapStyle";
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
+import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
 
 type MapViewProps = {
@@ -13,6 +14,9 @@ type MapViewProps = {
 };
 
 const SNOW_LAYER_OPACITY = 1;
+const LOCATION_SOURCE = "device-location";
+const LOCATION_POINT = "device-location-point";
+const LOCATION_ACCURACY = "device-location-accuracy";
 
 type SnowLayerRef = {
   sourceId: string;
@@ -28,6 +32,9 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const preloadedSnowRef = useRef<SnowLayerRef | null>(null);
   const failedSourcesRef = useRef(new Set<string>());
   const sourceSequenceRef = useRef(0);
+  const suppressNextUrlSyncRef = useRef(false);
+  const locateMeRef = useRef<() => void>(() => {});
+  const [locationMessage, setLocationMessage] = useState("");
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -61,6 +68,23 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     };
 
     map.addControl(new maplibregl.NavigationControl(), "top-right");
+    const locationControl: maplibregl.IControl = {
+      onAdd() {
+        const container = document.createElement("div");
+        container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "location-control-button";
+        button.setAttribute("aria-label", "Locate me");
+        button.setAttribute("title", "Locate me");
+        button.innerHTML = '<svg class="location-control-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+        button.addEventListener("click", () => locateMeRef.current());
+        container.appendChild(button);
+        return container;
+      },
+      onRemove() {}
+    };
+    map.addControl(locationControl, "top-right");
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
@@ -108,7 +132,9 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     map.on("moveend", () => {
       const center = map.getCenter();
       const hash = formatMapLocation(map.getZoom(), center.lat, center.lng);
-      if (window.location.hash !== hash) {
+      if (suppressNextUrlSyncRef.current) {
+        suppressNextUrlSyncRef.current = false;
+      } else if (window.location.hash !== hash) {
         window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
       }
     });
@@ -129,6 +155,37 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       mapRef.current = null;
     };
   }, [onInspect, onHover, onTileStatus]);
+
+  const locateMe = () => {
+    setLocationMessage("Finding your location…");
+    void requestDevicePosition(navigator.geolocation).then((position) => {
+      const { latitude: lat, longitude: lon, accuracy } = position.coords;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(accuracy)) {
+        setLocationMessage("The location fix was invalid. Move the map and adjust the inspection pin manually.");
+        return;
+      }
+      const map = mapRef.current;
+      if (!map) return;
+      const geometry = accuracyCircle(lon, lat, accuracy);
+      const data: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [
+        { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [geometry] } },
+        { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [lon, lat] } }
+      ] };
+      const source = map.getSource(LOCATION_SOURCE) as maplibregl.GeoJSONSource | undefined;
+      if (source) source.setData(data);
+      else {
+        map.addSource(LOCATION_SOURCE, { type: "geojson", data });
+        map.addLayer({ id: LOCATION_ACCURACY, type: "fill", source: LOCATION_SOURCE, filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#37bde0", "fill-opacity": 0.18, "fill-outline-color": "#087da1" } });
+        map.addLayer({ id: LOCATION_POINT, type: "circle", source: LOCATION_SOURCE, filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 7, "circle-color": "#087da1", "circle-stroke-color": "white", "circle-stroke-width": 2 } });
+      }
+      suppressNextUrlSyncRef.current = true;
+      map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 12) });
+      setLocationMessage(getLocationAccuracyMessage(accuracy));
+    }).catch((error: GeolocationPositionError | Error) => {
+      setLocationMessage(getLocationFailureMessage(error));
+    });
+  };
+  locateMeRef.current = locateMe;
 
   useEffect(() => {
     const map = mapRef.current;
@@ -245,7 +302,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     return () => { cancelled = true; };
   }, [snowTileUrl, nextSnowTileUrl]);
 
-  return <div ref={containerRef} data-testid="map-container" className="h-full w-full" />;
+  return <div className="relative h-full w-full">
+    <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
+    {locationMessage ? <p className="location-message absolute right-3 top-52 z-10 max-w-[min(20rem,calc(100%-1.5rem))] sm:right-5" role="status">{locationMessage}</p> : null}
+  </div>;
 }
 
 function removeSnowLayer(map: maplibregl.Map, layer: SnowLayerRef) {
