@@ -21,7 +21,7 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
   const value = depthIn === undefined ? inspect?.snowDepthIn : depthIn;
   const loading = state === "loading" || (state === "ready" && !inspect);
   const depth = state === "ready" && inspect
-    ? value === 0 ? "0 in" : value === null || value === undefined ? "Unavailable" : `${value.toFixed(1)} in`
+    ? formatDepthInches(value)
     : loading ? "Loading…"
       : state === "outside" ? "Outside coverage"
         : state === "error" ? "Could not load" : "Unavailable";
@@ -43,6 +43,13 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
 
     </section>
   );
+}
+
+function formatDepthInches(value: number | null | undefined) {
+  if (value === null || value === undefined) return "Unavailable";
+  if (value === 0) return "0 in";
+  const rounded = value.toFixed(1);
+  return Number(rounded) === 0 ? "<0.1 in" : `${rounded} in`;
 }
 
 function formatFeet(meters: number | null | undefined) {
