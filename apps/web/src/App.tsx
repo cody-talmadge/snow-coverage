@@ -322,7 +322,6 @@ function MapApp() {
           state={inspectState}
           inspect={inspect}
           depthIn={forecastDepthIn}
-          isForecast={Boolean(selectedSnapshot && selectedSnapshot.step > 0 && !selectedSnapshot.held)}
           onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
         /> : null}
         {usableSnapshots.length > 1 ? (
