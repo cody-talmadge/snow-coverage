@@ -30,7 +30,7 @@ describe("SnowInspectPopup", () => {
 
   it("shows small positive depths without rounding them to zero", () => {
     render(<SnowInspectPopup state="ready" inspect={{ ...inspect, snowDepthIn: 0.04 }} onClose={vi.fn()} />);
-    expect(screen.getByText("<0.1 in")).toBeInTheDocument();
+    expect(screen.getByText("0.04 in")).toBeInTheDocument();
   });
 
   it("keeps an empty ready view in loading state until values arrive", () => {
