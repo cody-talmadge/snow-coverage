@@ -56,9 +56,9 @@ variable "frontend_origin" {
 }
 
 variable "scheduler_cron" {
-  description = "UTC schedule. Check for the daily SNODAS snapshot at 15:00 UTC and retry at 18:00 and 21:00 UTC."
+  description = "UTC schedule for weather and snow forecast refreshes."
   type        = string
-  default     = "0 15,18,21 * * *"
+  default     = "0 1-23/2 * * *"
 }
 
 variable "api_min_instances" {

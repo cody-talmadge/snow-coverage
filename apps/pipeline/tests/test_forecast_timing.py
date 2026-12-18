@@ -79,15 +79,9 @@ def test_missing_temperature_at_processing_time_does_not_publish(monkeypatch):
         )
 
 
-@pytest.mark.parametrize(
-    ("archive", "already_published", "reason"),
-    [
-        ("2026-12-05T06:00:00Z", None, "archive is not available"),
-        ("2026-12-06T06:00:00Z", "2026-12-06T06:00:00Z", "already published"),
-    ],
-)
-def test_scheduled_job_retains_publication_if_missing_or_already_used(
-    monkeypatch, tmp_path, archive, already_published, reason
+@pytest.mark.parametrize("archive", ["2026-12-05T06:00:00Z", "2026-12-06T06:00:00Z"])
+def test_scheduled_refresh_attempts_weather_even_for_previous_or_published_snapshot(
+    monkeypatch, tmp_path, archive
 ):
     import json
     from types import SimpleNamespace
@@ -101,16 +95,19 @@ def test_scheduled_job_retains_publication_if_missing_or_already_used(
     )
     monkeypatch.setenv("SNOW_MELT_JOB_KIND", "scheduled")
     monkeypatch.setattr("snow_melt_static.forecast.load_model_config", dict)
-    monkeypatch.setattr("snow_melt_static.forecast.load_forecast_config", dict)
+    monkeypatch.setattr(
+        "snow_melt_static.forecast.load_forecast_config",
+        lambda: {"frame_interval_hours": 12, "forecast_horizon_hours": 168},
+    )
     monkeypatch.setattr("snow_melt_static.forecast.run_snow_model", lambda *a, **k: current)
     monkeypatch.setattr("snow_melt_static.forecast.utc_now", lambda: "2026-12-06T15:00:00Z")
-    monkeypatch.setattr(
-        "snow_melt_static.forecast._published_source_time", lambda _: already_published
-    )
-    result = publish_current_and_forecast(SimpleNamespace(processed_slug="mt_hood"))
-    assert result["skipped"] is True
-    assert reason in result["reason"]
-    assert not current.exists()
+
+    def fetch(*args, **kwargs):
+        raise RuntimeError("weather fetch reached")
+
+    monkeypatch.setattr("snow_melt_static.forecast._get_ndfd_intervals", fetch)
+    with pytest.raises(RuntimeError, match="weather fetch reached"):
+        publish_current_and_forecast(SimpleNamespace(processed_slug="mt_hood"))
 
 
 def test_missing_precipitation_coverage_stops_the_sequence(monkeypatch):

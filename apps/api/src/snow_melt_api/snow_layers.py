@@ -8,6 +8,7 @@ import os
 import re
 import threading
 import time
+from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -177,6 +178,23 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
     }
 
 
+def _forecast_frame_label(frame: dict[str, Any], sequence: dict[str, Any]) -> str:
+    if frame.get("index") == 0:
+        return "SNODAS estimate" if sequence.get("source_valid_time") else "Current"
+    provenance = sequence.get("weather_provenance") or []
+    try:
+        valid = datetime.fromisoformat(frame["valid_time"])
+        handoff = datetime.fromisoformat(sequence["forecast_handoff_time"])
+        if provenance and valid <= handoff:
+            gaps = sequence.get("forecast_filled_gaps") or []
+            if any(datetime.fromisoformat(gap["start_time"]) < valid for gap in gaps):
+                return "Estimate with forecast-filled weather"
+            return "Analysis-based estimate"
+    except (KeyError, TypeError, ValueError):
+        pass
+    return "Forecast"
+
+
 def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
     run = latest_forecast_run(data_root)
     if run is None:
@@ -201,6 +219,11 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
         "weatherStartTime": sequence.get("weather_start_time"),
         "unmodeledGapSeconds": sequence.get("unmodeled_gap_seconds"),
         "gapAssumption": sequence.get("gap_assumption"),
+        "analysisHandoffTime": sequence.get("analysis_handoff_time"),
+        "forecastHandoffTime": sequence.get("forecast_handoff_time"),
+        "analysisSources": sequence.get("analysis_sources", []),
+        "weatherProvenance": sequence.get("weather_provenance", []),
+        "forecastFilledGaps": sequence.get("forecast_filled_gaps", []),
         "frameIntervalHours": interval_hours,
         "currentRunTimestamp": manifest.get("run_timestamp"),
         "horizonHours": sequence.get("forecast_horizon_hours"),
@@ -211,9 +234,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
             {
                 "step": frame.get("index"),
                 "validTime": frame.get("valid_time"),
-                "label": ("SNODAS estimate" if sequence.get("source_valid_time") else "Current")
-                if frame.get("index") == 0
-                else "Forecast",
+                "label": _forecast_frame_label(frame, sequence),
                 "tileUrl": (
                     f"/api/tiles/v7/forecast/{current_id}/{forecast_id}/{frame.get('index')}/{{z}}/{{x}}/{{y}}.png"
                     if versioned
@@ -311,6 +332,7 @@ def forecast_tile_response(
         import rasterio
         from rasterio.enums import Resampling
         from rasterio.transform import from_bounds
+
         if importlib.util.find_spec("PIL") is None:
             raise ImportError("Pillow is not installed")
     except ImportError as exc:
@@ -365,14 +387,7 @@ def snow_tile_response(
     *,
     current_id: str | None = None,
 ) -> Response:
-    if (
-        z < 0
-        or z > MAX_SNOW_TILE_ZOOM
-        or x < 0
-        or y < 0
-        or x >= 2**z
-        or y >= 2**z
-    ):
+    if z < 0 or z > MAX_SNOW_TILE_ZOOM or x < 0 or y < 0 or x >= 2**z or y >= 2**z:
         raise HTTPException(status_code=404, detail="Snow tile is unavailable")
     run = latest_run(data_root)
     if run is None:
@@ -392,6 +407,7 @@ def snow_tile_response(
         import rasterio
         from rasterio.enums import Resampling
         from rasterio.transform import from_bounds
+
         if importlib.util.find_spec("PIL") is None:
             raise ImportError("Pillow is not installed")
     except ImportError as exc:
