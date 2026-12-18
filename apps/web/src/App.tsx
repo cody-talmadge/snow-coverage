@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapView } from "./components/MapView";
 import { AdminConsole } from "./components/AdminConsole";
 import {
@@ -11,6 +11,7 @@ import {
   type SnowInspectResult,
   type SnowLayer
 } from "./lib/metadata";
+import { selectTimelineFrames } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
 import { sampleSnowTile } from "./lib/snowTileColor";
 
@@ -90,6 +91,8 @@ export function App() {
   const [inspectError, setInspectError] = useState(false);
   const [hoverLocation, setHoverLocation] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
   const [activeBand, setActiveBand] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const selectedValidTimeRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -105,7 +108,21 @@ export function App() {
     setForecastLoading(true);
     setForecastError(null);
     fetchLatestForecast()
-      .then((value) => { if (active) { setForecast(value); setForecastError(null); setSelectedIndex(0); } })
+      .then((value) => {
+        if (!active) return;
+        setForecast(value);
+        setForecastError(null);
+        const preferredTime = selectedValidTimeRef.current;
+        if (preferredTime) {
+          const refreshedFrames = selectTimelineFrames(
+            getValidSnapshots(value), Date.now(), value.frameIntervalHours ?? 12
+          ).frames;
+          const preferredIndex = refreshedFrames.findIndex((frame) => frame.validTime === preferredTime);
+          setSelectedIndex(preferredIndex >= 0 ? preferredIndex : 0);
+        } else {
+          setSelectedIndex(0);
+        }
+      })
       .catch((error: unknown) => { if (active) setForecastError(error instanceof Error ? error.message : "Forecast service unavailable"); })
       .finally(() => { if (active) setForecastLoading(false); });
     return () => { active = false; };
@@ -117,7 +134,6 @@ export function App() {
         .then((value) => { setMetadata(value); setMetadataError(null); })
         .catch(() => setMetadataError("Current snow data could not be refreshed"));
       setForecastRefresh((value) => value + 1);
-      setSelectedIndex(0);
       setInspect(null);
     };
     window.addEventListener("snow-publication-updated", refreshPublishedData);
@@ -130,18 +146,27 @@ export function App() {
 
   const snowLayers = metadata?.snowLayers ?? defaultSnowLayers(metadata?.tileUrl);
   const modeledLayer = snowLayers.find((layer) => layer.id === "modeled_depth") ?? snowLayers[0] ?? null;
+  const baselineLayer = snowLayers.find((layer) => layer.id === "baseline_depth");
   const currentTileUrl = withPublicationVersion(
     absoluteApiUrl(modeledLayer?.tileUrl ?? metadata?.tileUrl), metadata?.runTimestamp
   );
   const snapshots = useMemo(() => getValidSnapshots(forecast), [forecast]);
   const stale = isForecastStale(forecast, metadata);
-  const usableSnapshots = stale ? [] : snapshots;
-  const selectedSnapshot = usableSnapshots[selectedIndex] ?? null;
+  const frameIntervalHours = forecast?.frameIntervalHours && forecast.frameIntervalHours > 0 ? forecast.frameIntervalHours : 12;
+  const clockSelection = useMemo(
+    () => selectTimelineFrames(stale ? [] : snapshots, now, frameIntervalHours),
+    [stale, snapshots, now, frameIntervalHours]
+  );
+  const usableSnapshots = clockSelection.frames;
+  const selectedSnapshot = usableSnapshots[selectedIndex] ?? clockSelection.expired;
+  selectedValidTimeRef.current = selectedSnapshot?.validTime ?? null;
   const hasForecastFrames = usableSnapshots.some((snapshot) => snapshot.step > 0);
   const showingHeld = Boolean(selectedSnapshot?.held);
   const sourceTime = (!stale && forecast?.sourceValidTime) || metadata?.sources.find((source) => source.name === "NOHRSC Snow Depth")?.timestamp;
   const estimateLabel = sourceTime ? "SNODAS estimate" : "Current estimate";
-  const snowTileUrl = selectedSnapshot?.step === 0
+  const snowTileUrl = clockSelection.allFuture
+    ? baselineLayer ? withPublicationVersion(absoluteApiUrl(baselineLayer.tileUrl), metadata?.runTimestamp) : null
+    : selectedSnapshot?.step === 0
     ? currentTileUrl
     : selectedSnapshot
       ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
@@ -153,18 +178,40 @@ export function App() {
   const onTileStatus = useCallback((status: "loading" | "loaded" | "error") => setTileStatus(status), []);
 
   useEffect(() => {
+    const refreshClock = () => setNow(Date.now());
+    const resume = () => { if (document.visibilityState === "visible") refreshClock(); };
+    const boundaryTimes = snapshots.map((snapshot) => Date.parse(snapshot.validTime ?? ""))
+      .filter((time) => Number.isFinite(time) && time > now);
+    if (selectedSnapshot?.validTime) boundaryTimes.push(Date.parse(selectedSnapshot.validTime) + frameIntervalHours * 3_600_000);
+    const nextBoundary = Math.min(...boundaryTimes.filter((time) => time > now));
+    const delay = Number.isFinite(nextBoundary) ? Math.max(0, nextBoundary - now) : undefined;
+    const timer = delay === undefined ? undefined : window.setTimeout(refreshClock, Math.min(delay, 2_147_000_000));
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", refreshClock);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", refreshClock);
+    };
+  }, [now, snapshots, selectedSnapshot?.validTime, frameIntervalHours]);
+
+  useEffect(() => {
     if (!playing || usableSnapshots.length < 2) return;
     if (selectedIndex >= usableSnapshots.length - 1) { setPlaying(false); return; }
     setAdvanceDue(false);
     const timer = window.setTimeout(() => setAdvanceDue(true), 1000);
     return () => window.clearTimeout(timer);
-  }, [playing, selectedIndex, usableSnapshots.length]);
+  }, [playing, selectedIndex, usableSnapshots]);
 
   useEffect(() => {
     if (!playing || !advanceDue || tileStatus !== "loaded") return;
     setAdvanceDue(false);
-    setSelectedIndex((index) => index + 1);
-  }, [playing, advanceDue, tileStatus]);
+    setSelectedIndex((index) => {
+      const nextIndex = index + 1;
+      selectedValidTimeRef.current = usableSnapshots[nextIndex]?.validTime ?? null;
+      return nextIndex;
+    });
+  }, [playing, advanceDue, tileStatus, usableSnapshots]);
 
   const handleInspect = useCallback((lat: number, lon: number) => {
     setInspectLoading(true);
@@ -191,7 +238,9 @@ export function App() {
   }, [hoverLocation, snowTileUrl, tileStatus]);
 
   const selectIndex = (index: number) => {
-    setSelectedIndex(Math.min(Math.max(index, 0), Math.max(usableSnapshots.length - 1, 0)));
+    const safeIndex = Math.min(Math.max(index, 0), Math.max(usableSnapshots.length - 1, 0));
+    selectedValidTimeRef.current = usableSnapshots[safeIndex]?.validTime ?? null;
+    setSelectedIndex(safeIndex);
   };
 
   const sliderValueText = selectedSnapshot
@@ -221,7 +270,10 @@ export function App() {
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">
             <button type="button" className="snow-play" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {
-              if (selectedIndex >= usableSnapshots.length - 1) setSelectedIndex(0);
+              if (selectedIndex >= usableSnapshots.length - 1) {
+                selectedValidTimeRef.current = usableSnapshots[0]?.validTime ?? null;
+                setSelectedIndex(0);
+              }
               setPlaying(!playing);
             }} disabled={!hasForecastFrames}>{playing ? <span aria-hidden="true">Ⅱ</span> : <span aria-hidden="true" className="snow-play-icon">▶</span>}</button>
             <div className="min-w-0 flex-1">
@@ -245,7 +297,7 @@ export function App() {
           </div>
         ) : (
           <div role="status" className="text-xs text-white/80">
-            {metadataLoading || forecastLoading ? "Loading snow data…" : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale ? "Forecast unavailable. Showing the latest estimate." : "Showing the latest snow estimate."}
+            {metadataLoading || forecastLoading ? "Loading snow data…" : clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "No current estimate is available; published frames are all in the future." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale ? "Forecast unavailable. Showing the latest estimate." : "Showing the latest snow estimate."}
           </div>
         )}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}

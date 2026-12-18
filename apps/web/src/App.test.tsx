@@ -93,6 +93,8 @@ describe("App", () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("renders the Mt. Hood map and current no-data state", async () => {
@@ -159,6 +161,8 @@ describe("App", () => {
   });
 
   it("shows Pacific valid times and lets the user step through forecast frames", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const payload = String(input).endsWith("/api/forecast/latest")
         ? { available: true, snapshots: [
@@ -183,6 +187,8 @@ describe("App", () => {
   });
 
   it("distinguishes the SNODAS snapshot from processing and discloses the weather gap", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const payload = String(input).endsWith("/api/forecast/latest")
         ? { available: true, sourceValidTime: "2026-12-07T06:00:00Z", weatherStartTime: "2026-12-08T01:00:00Z", frameIntervalHours: 12, gapAssumption: "Weather gap", snapshots: [
@@ -201,6 +207,56 @@ describe("App", () => {
     expect(screen.getByText(/held unchanged/i)).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /Show.*10:00 PM PST/ })[1]);
     expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Forecast.*10:00 PM PST/));
+  });
+
+  it("keeps the published timeline visible when a publication refresh fails", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
+    let forecastCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/api/forecast/latest")) {
+        forecastCalls += 1;
+        if (forecastCalls > 1) throw new Error("offline");
+        return { ok: true, json: async () => ({ available: true, snapshots: [
+          { step: 0, validTime: "2026-12-07T06:00:00Z", label: "SNODAS estimate", tileUrl: "/current" },
+          { step: 1, validTime: "2026-12-07T18:00:00Z", label: "Forecast", tileUrl: "/forecast" }
+        ] }) };
+      }
+      return { ok: true, json: async () => ({ region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", sources: [], tileUrl: "/current" }) };
+    }));
+    render(<App />);
+    const slider = await screen.findByRole("slider", { name: "Snow coverage time" });
+    fireEvent(window, new Event("snow-publication-updated"));
+    await waitFor(() => expect(forecastCalls).toBe(2));
+    expect(slider).toHaveValue("0");
+    expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Current estimate/));
+  });
+
+  it("keeps a chosen future valid time when a new run arrives during playback", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
+    let forecastCalls = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/api/forecast/latest")) {
+        forecastCalls += 1;
+        const run = forecastCalls > 1 ? "run-b" : "run-a";
+        return { ok: true, json: async () => ({ available: true, currentRunTimestamp: run, snapshots: [
+          { step: 0, validTime: "2026-12-07T06:00:00Z", label: "SNODAS estimate", tileUrl: `/${run}-current` },
+          { step: 1, validTime: "2026-12-07T18:00:00Z", label: "Forecast", tileUrl: `/${run}-future` },
+          { step: 2, validTime: "2026-12-08T06:00:00Z", label: "Forecast", tileUrl: `/${run}-later` }
+        ] }) };
+      }
+      return { ok: true, json: async () => ({ region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", sources: [], tileUrl: "/current" }) };
+    }));
+    render(<App />);
+    const slider = await screen.findByRole("slider", { name: "Snow coverage time" });
+    fireEvent.click(screen.getByRole("button", { name: /Show.*10:00 AM PST/ }));
+    expect(slider).toHaveValue("1");
+    fireEvent.click(screen.getByRole("button", { name: "Play timeline" }));
+    fireEvent(window, new Event("snow-publication-updated"));
+    await waitFor(() => expect(forecastCalls).toBe(2));
+    expect(slider).toHaveValue("1");
+    expect(screen.getByRole("button", { name: "Pause timeline" })).toBeInTheDocument();
   });
 
   it("highlights the hovered depth range and clears it when the mouse leaves", async () => {

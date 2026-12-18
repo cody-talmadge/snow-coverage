@@ -44,6 +44,25 @@ export type ForecastMetadata = {
   sourceUrl?: string;
 };
 
+/** Select frames for a clock instant without changing their publication IDs. */
+export function selectTimelineFrames(
+  snapshots: ForecastSnapshot[], now: number, frameIntervalHours = 12
+): { frames: ForecastSnapshot[]; selectedIndex: number; expired: ForecastSnapshot | null; allFuture: boolean } {
+  const ordered = snapshots.filter((frame) => frame.validTime && Number.isFinite(Date.parse(frame.validTime)))
+    .sort((a, b) => Date.parse(a.validTime!) - Date.parse(b.validTime!));
+  const eligible = ordered.filter((frame) => Date.parse(frame.validTime!) <= now);
+  if (eligible.length) {
+    const latest = eligible[eligible.length - 1];
+    const maxAgeMs = (Number.isFinite(frameIntervalHours) && frameIntervalHours > 0 ? frameIntervalHours : 12) * 3_600_000;
+    if (now - Date.parse(latest.validTime!) >= maxAgeMs) {
+      return { frames: [], selectedIndex: 0, expired: latest, allFuture: false };
+    }
+    const frames = [latest, ...ordered.filter((frame) => Date.parse(frame.validTime!) > now)];
+    return { frames, selectedIndex: 0, expired: null, allFuture: false };
+  }
+  return { frames: [], selectedIndex: 0, expired: ordered[ordered.length - 1] ?? null, allFuture: ordered.length > 0 };
+}
+
 export async function fetchLatestForecast(): Promise<ForecastMetadata> {
   const response = await fetch(`${API_BASE_URL}/api/forecast/latest`);
   if (!response.ok) {
