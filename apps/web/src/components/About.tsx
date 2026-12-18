@@ -9,7 +9,7 @@ export function About() {
       <p className="about-lead">An experimental way to explore where snow may be lingering or changing around Mt. Hood.</p>
       <section>
         <h2>Why this map?</h2>
-        <p>Cody built it to help plan Nordic skiing and gravel rides, and to explore hiking routes as snow melts. The colors show estimated total snow depth, not a field measurement or a guarantee that a route is passable.</p>
+        <p>I built this map to help plan Nordic skiing and gravel rides, and to explore hiking routes as snow melts. The colors show estimated total snow depth, not a field measurement or a guarantee that a route is passable.</p>
       </section>
       <section>
         <h2>Where does the snow estimate come from?</h2>
