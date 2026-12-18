@@ -286,7 +286,6 @@ function MapApp() {
       <header className="snow-map-header absolute left-3 top-3 z-10 rounded-2xl px-4 py-3 sm:left-5 sm:top-5">
         <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
         <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow Depth Estimate</h1>
-        <p className="mt-1 max-w-[15rem] text-xs leading-relaxed text-white/80">Experimental snow estimates for exploring Mt. Hood. Check conditions before you go.</p>
         <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
       </header>
 
