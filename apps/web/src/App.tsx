@@ -6,6 +6,7 @@ import {
   fetchLatestForecast,
   fetchLatestMetadata,
   fetchSnowInspect,
+  fetchForecastInspect,
   type ForecastMetadata,
   type ForecastSnapshot,
   type ModelMetadata,
@@ -15,6 +16,7 @@ import {
 import { selectTimelineFrames } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
 import { sampleSnowTile } from "./lib/snowTileColor";
+import { SnowInspectPopup } from "./components/SnowInspectPopup";
 
 const SNOW_DEPTH_BANDS = [
   { label: "<1", color: "#9fe8f3" }, { label: "1–2", color: "#5dc1eb" },
@@ -99,8 +101,9 @@ function MapApp() {
   const [advanceDue, setAdvanceDue] = useState(false);
   const [tileStatus, setTileStatus] = useState<"loading" | "loaded" | "error">("loading");
   const [inspect, setInspect] = useState<SnowInspectResult | null>(null);
-  const [inspectLoading, setInspectLoading] = useState(false);
-  const [inspectError, setInspectError] = useState(false);
+  const [inspectLocation, setInspectLocation] = useState<{ lat: number; lon: number } | null>(null);
+  const [inspectState, setInspectState] = useState<"loading" | "ready" | "unavailable" | "outside" | "error">("loading");
+  const [forecastDepthIn, setForecastDepthIn] = useState<number | null | undefined>(undefined);
   const [hoverLocation, setHoverLocation] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
   const [activeBand, setActiveBand] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -226,13 +229,39 @@ function MapApp() {
   }, [playing, advanceDue, tileStatus, usableSnapshots]);
 
   const handleInspect = useCallback((lat: number, lon: number) => {
-    setInspectLoading(true);
-    setInspectError(false);
-    fetchSnowInspect(lat, lon)
-      .then((value) => { setInspect(value); setInspectError(false); })
-      .catch(() => setInspectError(true))
-      .finally(() => setInspectLoading(false));
+    setInspectState("loading");
+    setInspect(null);
+    setForecastDepthIn(undefined);
+    setInspectLocation({ lat, lon });
   }, []);
+
+  useEffect(() => {
+    if (!inspectLocation) return;
+    let active = true;
+    const snapshot = selectedSnapshot;
+    const forecastFrame = snapshot && snapshot.step > 0 && !snapshot.held ? snapshot.step : null;
+    setInspectState("loading");
+    setInspect(null);
+    setForecastDepthIn(undefined);
+    const currentRequest = fetchSnowInspect(inspectLocation.lat, inspectLocation.lon);
+    const depthRequest = forecastFrame === null
+      ? Promise.resolve(null)
+      : fetchForecastInspect(forecastFrame, inspectLocation.lat, inspectLocation.lon);
+    Promise.all([currentRequest, depthRequest])
+      .then(([current, future]) => {
+        if (!active) return;
+        setInspect(current);
+        setForecastDepthIn(future ? future.snowDepthIn : undefined);
+        setInspectState("ready");
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const status = typeof error === "object" && error !== null && "status" in error ? error.status : undefined;
+        const message = error instanceof Error ? error.message.toLowerCase() : "";
+        setInspectState(status === 404 && message.includes("outside") ? "outside" : status === 404 ? "unavailable" : "error");
+      });
+    return () => { active = false; };
+  }, [inspectLocation, selectedSnapshot]);
   const handleHover = useCallback((location: { lat: number; lon: number; zoom: number } | null) => {
     if (!location) setActiveBand(null);
     setHoverLocation(location);
@@ -289,16 +318,13 @@ function MapApp() {
         <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
       </header>
 
-      {inspectLoading || inspectError || inspect ? (
-        <div className="absolute bottom-44 left-3 z-10 max-w-xs rounded-xl bg-white/95 p-3 text-xs text-pine shadow-lg sm:left-5" aria-live="polite">
-          <div className="flex items-center justify-between gap-4"><strong>Point inspection</strong><button type="button" aria-label="Close point inspection" onClick={() => { setInspect(null); setInspectError(false); setInspectLoading(false); }}>✕</button></div>
-          {inspectLoading ? <p className="mt-2">Loading point values…</p> : null}
-          {inspectError ? <p className="mt-2 text-rose-800">Point values could not be loaded.</p> : null}
-          {inspect ? <><div className="mt-1 text-[11px] text-moraine">{inspect.lat.toFixed(4)}°, {inspect.lon.toFixed(4)}° · {formatFeetFromMeters(inspect.terrain.elevationM)} · current model</div><SnowInspectValues inspect={inspect} /></> : null}
-        </div>
-      ) : null}
-
       <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
+        {inspectLocation ? <SnowInspectPopup
+          state={inspectState}
+          inspect={inspect}
+          depthIn={forecastDepthIn}
+          onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
+        /> : null}
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">
             <button type="button" className="snow-play" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {
@@ -357,30 +383,4 @@ function withPublicationVersion(url: string | null, version: string | null | und
   if (!url || !version) return url;
   const separator = url.includes("?") ? "&" : "?";
   return `${url}${separator}publication=${encodeURIComponent(version)}`;
-}
-
-function SnowInspectValues({ inspect }: { inspect: SnowInspectResult }) {
-  return <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] text-moraine">
-    <span>Probability: {formatValue(inspect.snowProbability)}</span>
-    <span>Class: {inspect.snowBinary === null ? "nodata" : inspect.snowBinary ? "snow" : "no snow"}</span>
-    <span>Modeled: {formatValue(inspect.snowDepthIn, " in")}</span>
-    <span>Baseline: {formatInchesFromCm(inspect.baselineSnowDepthCm)}</span>
-    <span>SWE: {formatValue(inspect.sweCm, " cm")}</span>
-    <span>Northness: {formatValue(inspect.terrain.northness)}</span>
-    <span>Solar: {formatValue(inspect.terrain.solarExposure)}</span>
-    <span>Canopy: {formatValue(inspect.terrain.canopyPct, "%")}</span>
-  </div>;
-}
-
-function formatValue(value: number | null | undefined, suffix = "") {
-  return value === null || value === undefined ? "no data" : `${value.toFixed(2)}${suffix}`;
-}
-
-function formatInchesFromCm(value: number | null | undefined) {
-  return value === null || value === undefined ? "no data" : `${(value / 2.54).toFixed(1)} in`;
-}
-
-function formatFeetFromMeters(value: number | null | undefined) {
-  const elevation = value === null || value === undefined ? null : `${(value * 3.28084).toFixed(0)} ft`;
-  return elevation ?? "Elevation unavailable";
 }

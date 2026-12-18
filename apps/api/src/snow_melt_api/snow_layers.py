@@ -367,7 +367,7 @@ def forecast_inspect(data_root: Path, frame_index: int, lat: float, lon: float) 
     filename = frames[frame_index].get("depth_path", "")
     if not isinstance(filename, str) or Path(filename).name != filename:
         raise HTTPException(status_code=404, detail="Forecast frame path is invalid")
-    depth_cm, cell = _sample(run_dir / filename, lat, lon, None)
+    depth_cm, cell = _sample_bilinear(run_dir / filename, lat, lon, None)
     return {
         "frameIndex": frame_index,
         "validTime": frames[frame_index].get("valid_time"),
@@ -627,7 +627,8 @@ def inspect_snow_point(
         "baselineSnowDepthCm": "snow_depth_baseline_30m.tif",
         "sweCm": "swe_baseline_30m.tif",
     }.items():
-        value, cell = _sample(run_dir / filename, lat, lon, cell)
+        sampler = _sample_bilinear if key == "snowDepthCm" else _sample
+        value, cell = sampler(run_dir / filename, lat, lon, cell)
         samples[key] = value
 
     terrain_values = {}
@@ -656,6 +657,67 @@ def inspect_snow_point(
         "snowDepthIn": snow_depth_in,
         "terrain": terrain_values,
     }
+
+
+def _sample_bilinear(
+    path: Path, lat: float, lon: float, cell: dict[str, int] | None
+) -> tuple[float | None, dict[str, int] | None]:
+    """Interpolate depth at a point to match the bilinear snow tile rendering."""
+    if not path.exists():
+        return None, cell
+    import numpy as np
+    import rasterio
+    from rasterio.warp import transform
+
+    with rasterio.open(path) as dataset:
+        xs, ys = transform("EPSG:4326", dataset.crs, [lon], [lat])
+        x, y = xs[0], ys[0]
+        if not (
+            dataset.bounds.left <= x <= dataset.bounds.right
+            and dataset.bounds.bottom <= y <= dataset.bounds.top
+        ):
+            raise HTTPException(status_code=404, detail="Point is outside the snow model grid")
+
+        row, col = dataset.index(x, y)
+        if row < 0 or col < 0 or row >= dataset.height or col >= dataset.width:
+            raise HTTPException(status_code=404, detail="Point is outside the snow model grid")
+
+        pixel_col, pixel_row = (~dataset.transform) * (x, y)
+        center_row, center_col = pixel_row - 0.5, pixel_col - 0.5
+        floor_row, floor_col = math.floor(center_row), math.floor(center_col)
+        row_fraction, col_fraction = center_row - floor_row, center_col - floor_col
+        row_indices = [
+            min(max(floor_row, 0), dataset.height - 1),
+            min(max(floor_row + 1, 0), dataset.height - 1),
+        ]
+        col_indices = [
+            min(max(floor_col, 0), dataset.width - 1),
+            min(max(floor_col + 1, 0), dataset.width - 1),
+        ]
+        window = dataset.read(
+            1,
+            window=(
+                (min(row_indices), max(row_indices) + 1),
+                (min(col_indices), max(col_indices) + 1),
+            ),
+        )
+        row_weights = [1 - row_fraction, row_fraction]
+        col_weights = [1 - col_fraction, col_fraction]
+        weighted_value = 0.0
+        total_weight = 0.0
+        for row_index, row_weight in zip(row_indices, row_weights):
+            for col_index, col_weight in zip(col_indices, col_weights):
+                weight = row_weight * col_weight
+                value = window[row_index - min(row_indices), col_index - min(col_indices)]
+                if weight <= 0 or not np.isfinite(value):
+                    continue
+                if dataset.nodata is not None and value == dataset.nodata:
+                    continue
+                weighted_value += float(value) * weight
+                total_weight += weight
+
+        result = weighted_value / total_weight if total_weight > 0 else None
+        return result, cell or {"row": row, "col": col}
 
 
 def _sample(
