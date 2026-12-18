@@ -130,6 +130,9 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         preloadedSnowRef.current = null;
       }
     });
+    map.on("movestart", () => {
+      dismissLocationMessageRef.current();
+    });
     map.on("click", (event) => {
       dismissLocationMessageRef.current();
       onInspect(event.lngLat.lat, event.lngLat.lng);
@@ -315,7 +318,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
 
   return <div className="relative h-full w-full">
     <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
-    {locationMessage ? <p className="location-message absolute right-3 top-52 z-10 max-w-[min(20rem,calc(100%-1.5rem))] sm:right-5" role="status">{locationMessage}</p> : null}
+    {locationMessage ? <p className="location-message absolute left-1/2 top-1/2 z-10 w-max max-w-[min(20rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2" role="status">{locationMessage}</p> : null}
   </div>;
 }
 
