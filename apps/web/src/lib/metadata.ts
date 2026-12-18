@@ -117,7 +117,41 @@ export async function fetchSnowInspect(
   });
   const response = await fetch(`${API_BASE_URL}/api/inspect?${params.toString()}`);
   if (!response.ok) {
-    throw new Error(`Snow inspect request failed: ${response.status}`);
+    let detail = "";
+    try {
+      const payload = await response.json() as { detail?: unknown };
+      if (typeof payload.detail === "string") detail = payload.detail;
+    } catch { /* The response may not contain JSON. */ }
+    const error = new Error(detail || `Snow inspect request failed: ${response.status}`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
   }
   return (await response.json()) as SnowInspectResult;
+}
+
+export type ForecastInspectResult = {
+  frameIndex: number;
+  validTime: string | null;
+  snowDepthCm: number | null;
+  snowDepthIn: number | null;
+};
+
+export async function fetchForecastInspect(
+  frame: number,
+  lat: number,
+  lon: number
+): Promise<ForecastInspectResult> {
+  const params = new URLSearchParams({ frame: String(frame), lat: String(lat), lon: String(lon) });
+  const response = await fetch(`${API_BASE_URL}/api/forecast/inspect?${params.toString()}`);
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const payload = await response.json() as { detail?: unknown };
+      if (typeof payload.detail === "string") detail = payload.detail;
+    } catch { /* The response may not contain JSON. */ }
+    const error = new Error(detail || `Forecast inspect request failed: ${response.status}`) as Error & { status?: number };
+    error.status = response.status;
+    throw error;
+  }
+  return (await response.json()) as ForecastInspectResult;
 }

@@ -199,6 +199,33 @@ describe("App", () => {
     expect(slider).toHaveValue("0");
   });
 
+  it("inspects the selected forecast frame at the clicked pin", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/api/forecast/latest")) return { ok: true, json: async () => ({ available: true, snapshots: [
+        { step: 0, validTime: "2026-12-07T06:00:00Z", label: "SNODAS estimate", tileUrl: "/current" },
+        { step: 1, validTime: "2026-12-07T18:00:00Z", label: "Forecast", tileUrl: "/forecast" }
+      ] }) };
+      if (url.includes("/api/forecast/inspect?")) return { ok: true, json: async () => ({ frameIndex: 1, validTime: "2026-12-07T18:00:00Z", snowDepthCm: 31.5, snowDepthIn: 12.4 }) };
+      if (url.includes("/api/inspect?")) return { ok: true, json: async () => ({ lat: 45.3, lon: -121.7, cell: { row: 1, col: 2 }, modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", binaryThreshold: 0.5, snowProbability: 0.8, snowBinary: 1, snowDepthIn: 8, baselineSnowDepthCm: 20, sweCm: 10, terrain: { elevationM: 1500 } }) };
+      return { ok: true, json: async () => ({ region: "Mt. Hood", modelVersion: "test", runTimestamp: "2026-12-07T06:00:00Z", sources: [], tileUrl: "/current" }) };
+    }));
+    render(<App />);
+    await screen.findByRole("slider", { name: "Snow coverage time" });
+    act(() => mapEvents.click({ lngLat: { lat: 45.3, lng: -121.7 } }));
+    expect(addSource).toHaveBeenCalledWith("selected-inspection-point", expect.objectContaining({
+      type: "geojson",
+      data: expect.objectContaining({ features: [expect.objectContaining({ geometry: { type: "Point", coordinates: [-121.7, 45.3] } })] })
+    }));
+    expect(await screen.findByText("8.0 in")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Show.*10:00 AM PST/ }));
+    expect(await screen.findByText("12.4 in")).toBeInTheDocument();
+    expect(fetch).toHaveBeenCalledWith("/api/forecast/inspect?frame=1&lat=45.3&lon=-121.7");
+    expect(screen.queryByText("Dec 7, 2026")).not.toBeInTheDocument();
+  });
+
   it("distinguishes the SNODAS snapshot from processing and discloses the weather gap", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-07T08:00:00Z"));
