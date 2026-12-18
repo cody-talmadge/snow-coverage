@@ -17,6 +17,10 @@ describe("SnowInspectPopup", () => {
     expect(screen.getByText("Depth")).toBeInTheDocument();
     expect(screen.getByText("0 in · no snow")).toBeInTheDocument();
     expect(screen.getByText("4,921 ft")).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: "Close point inspection" }).parentElement;
+    expect(row).toHaveClass("snow-inspect-row");
+    expect(row).toContainElement(screen.getByText("Depth"));
+    expect(row).toContainElement(screen.getByText("Elevation"));
     expect(screen.queryByText(/45\.3000/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Dec 7, 2026/)).not.toBeInTheDocument();
     expect(screen.queryByText("Model probability")).not.toBeInTheDocument();

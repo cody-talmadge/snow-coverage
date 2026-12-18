@@ -29,14 +29,13 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
 
   return (
     <section className="snow-inspect-popup" role="region" aria-label="Point inspection" onKeyDown={handleKeyDown}>
-      <div className="snow-inspect-heading">
+      <div className="snow-inspect-row">
+        <dl className="snow-inspect-values" aria-busy={loading}>
+          <div className="snow-inspect-depth"><dt>Depth</dt><dd aria-live="polite">{depth}</dd></div>
+          <div><dt>Elevation</dt><dd>{elevation}</dd></div>
+        </dl>
         <button ref={closeRef} className="snow-inspect-close" type="button" aria-label="Close point inspection" onClick={onClose}>×</button>
       </div>
-
-      <dl className="snow-inspect-values" aria-busy={loading}>
-        <div className="snow-inspect-depth"><dt>Depth</dt><dd aria-live="polite">{depth}</dd></div>
-        <div><dt>Elevation</dt><dd>{elevation}</dd></div>
-      </dl>
       {state === "loading" ? <span className="sr-only" role="status">Loading point values</span> : null}
       {state === "outside" ? <span className="sr-only" role="status">This point is outside snow model coverage.</span> : null}
       {state === "unavailable" ? <span className="sr-only" role="status">Snow depth is unavailable at this point.</span> : null}
