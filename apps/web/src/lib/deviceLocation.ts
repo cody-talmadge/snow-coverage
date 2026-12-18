@@ -1,9 +1,3 @@
-export const MT_HOOD_BOUNDS = { west: -122.45, south: 45.18, east: -121.25, north: 45.82 };
-
-export function isInMapCoverage(lat: number, lon: number): boolean {
-  return lon >= MT_HOOD_BOUNDS.west && lon <= MT_HOOD_BOUNDS.east && lat >= MT_HOOD_BOUNDS.south && lat <= MT_HOOD_BOUNDS.north;
-}
-
 export function requestDevicePosition(geolocation: Geolocation | undefined): Promise<GeolocationPosition> {
   if (!geolocation) return Promise.reject(new Error("unsupported"));
   return new Promise((resolve, reject) => geolocation.getCurrentPosition(resolve, reject, {

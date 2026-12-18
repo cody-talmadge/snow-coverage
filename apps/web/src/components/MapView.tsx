@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { getMapStyle } from "../lib/mapStyle";
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
-import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, isInMapCoverage, requestDevicePosition } from "../lib/deviceLocation";
+import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
 
 type MapViewProps = {
@@ -32,9 +32,8 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const preloadedSnowRef = useRef<SnowLayerRef | null>(null);
   const failedSourcesRef = useRef(new Set<string>());
   const sourceSequenceRef = useRef(0);
+  const suppressNextUrlSyncRef = useRef(false);
   const [locationMessage, setLocationMessage] = useState("");
-  const [shareMapPosition, setShareMapPosition] = useState(false);
-  const shareMapPositionRef = useRef(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -115,7 +114,9 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     map.on("moveend", () => {
       const center = map.getCenter();
       const hash = formatMapLocation(map.getZoom(), center.lat, center.lng);
-      if (shareMapPositionRef.current && window.location.hash !== hash) {
+      if (suppressNextUrlSyncRef.current) {
+        suppressNextUrlSyncRef.current = false;
+      } else if (window.location.hash !== hash) {
         window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
       }
     });
@@ -145,10 +146,6 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         setLocationMessage("The location fix was invalid. Move the map and adjust the inspection pin manually.");
         return;
       }
-      if (!isInMapCoverage(lat, lon)) {
-        setLocationMessage("Your location is outside this map’s Mt. Hood coverage. Move the map and adjust the inspection pin manually.");
-        return;
-      }
       const map = mapRef.current;
       if (!map) return;
       const geometry = accuracyCircle(lon, lat, accuracy);
@@ -163,23 +160,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         map.addLayer({ id: LOCATION_ACCURACY, type: "fill", source: LOCATION_SOURCE, filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": "#37bde0", "fill-opacity": 0.18, "fill-outline-color": "#087da1" } });
         map.addLayer({ id: LOCATION_POINT, type: "circle", source: LOCATION_SOURCE, filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 7, "circle-color": "#087da1", "circle-stroke-color": "white", "circle-stroke-width": 2 } });
       }
+      suppressNextUrlSyncRef.current = true;
       map.flyTo({ center: [lon, lat], zoom: Math.max(map.getZoom(), 12) });
       setLocationMessage(getLocationAccuracyMessage(accuracy));
     }).catch((error: GeolocationPositionError | Error) => {
       setLocationMessage(getLocationFailureMessage(error));
     });
-  };
-
-  const setSharing = (enabled: boolean) => {
-    shareMapPositionRef.current = enabled;
-    setShareMapPosition(enabled);
-    if (enabled && mapRef.current) {
-      const center = mapRef.current.getCenter();
-      const hash = formatMapLocation(mapRef.current.getZoom(), center.lat, center.lng);
-      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}${hash}`);
-    } else if (!enabled) {
-      window.history.replaceState(window.history.state, "", `${window.location.pathname}${window.location.search}`);
-    }
   };
 
   useEffect(() => {
@@ -301,7 +287,6 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
     <div className="absolute right-3 top-20 z-10 flex max-w-[min(20rem,calc(100%-1.5rem))] flex-col items-end gap-2 sm:right-5">
       <button type="button" className="location-button" onClick={locateMe}>◎ <span>Locate me</span></button>
-      <label className="share-location"><input type="checkbox" checked={shareMapPosition} onChange={(event) => setSharing(event.target.checked)} /> Share map position in URL</label>
       {locationMessage ? <p className="location-message" role="status">{locationMessage}</p> : null}
     </div>
   </div>;

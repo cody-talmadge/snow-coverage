@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, isInMapCoverage, requestDevicePosition } from "./deviceLocation";
+import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "./deviceLocation";
 
 function mockGeolocation() {
   const getCurrentPosition = vi.fn();
@@ -24,11 +24,9 @@ describe("device location", () => {
     await expect(requestDevicePosition(api)).rejects.toBe(failure);
   });
 
-  it("reports unsupported browsers and checks Mt. Hood coverage", async () => {
+  it("reports unsupported browsers", async () => {
     await expect(requestDevicePosition(undefined)).rejects.toThrow("unsupported");
     expect(getLocationFailureMessage(new Error("unsupported"))).toContain("does not support location");
-    expect(isInMapCoverage(45.37, -121.7)).toBe(true);
-    expect(isInMapCoverage(47, -121.7)).toBe(false);
   });
 
   it("explains poor accuracy, permission denial, timeout, and unavailable fixes", () => {
