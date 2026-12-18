@@ -45,30 +45,10 @@ export function SnowInspectPopup({ state, inspect, depthIn, isForecast, onClose 
       {state === "unavailable" ? <span className="sr-only" role="status">Snow depth is unavailable at this point.</span> : null}
       {state === "error" ? <span className="sr-only" role="alert">Point values could not be loaded. Try again by selecting the map.</span> : null}
 
-      <details className="snow-inspect-diagnostics">
-        <summary>Developer diagnostics</summary>
-        {inspect ? <dl>
-            <div><dt>Model probability</dt><dd>{formatValue(inspect.snowProbability)}</dd></div>
-            <div><dt>Snow class</dt><dd>{inspect.snowBinary === null ? "Unavailable" : inspect.snowBinary ? "Snow" : "No snow"}</dd></div>
-            <div><dt>Baseline depth</dt><dd>{formatCmAsInches(inspect.baselineSnowDepthCm)}</dd></div>
-            <div><dt>SWE</dt><dd>{formatValue(inspect.sweCm, " cm")}</dd></div>
-            <div><dt>Northness</dt><dd>{formatValue(inspect.terrain.northness)}</dd></div>
-            <div><dt>Solar exposure</dt><dd>{formatValue(inspect.terrain.solarExposure)}</dd></div>
-            <div><dt>Canopy</dt><dd>{formatValue(inspect.terrain.canopyPct, "%")}</dd></div>
-          </dl> : null}
-      </details>
     </section>
   );
 }
 
 function formatFeet(meters: number | null | undefined) {
   return meters === null || meters === undefined ? "Unavailable" : `${Math.round(meters * 3.28084).toLocaleString("en-US")} ft`;
-}
-
-function formatValue(value: number | null | undefined, suffix = "") {
-  return value === null || value === undefined ? "Unavailable" : `${value.toFixed(2)}${suffix}`;
-}
-
-function formatCmAsInches(value: number | null | undefined) {
-  return value === null || value === undefined ? "Unavailable" : `${(value / 2.54).toFixed(1)} in`;
 }

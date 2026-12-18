@@ -12,17 +12,15 @@ const inspect: SnowInspectResult = {
 describe("SnowInspectPopup", () => {
   afterEach(cleanup);
 
-  it("shows only forecast depth and elevation by default, with diagnostics collapsed", () => {
+  it("shows only forecast depth and elevation", () => {
     render(<SnowInspectPopup state="ready" inspect={inspect} depthIn={0} isForecast onClose={vi.fn()} />);
     expect(screen.getByText("Forecast depth")).toBeInTheDocument();
     expect(screen.getByText("0 in · no snow")).toBeInTheDocument();
     expect(screen.getByText("4,921 ft")).toBeInTheDocument();
     expect(screen.queryByText(/45\.3000/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Dec 7, 2026/)).not.toBeInTheDocument();
-    expect(screen.getByText("Model probability")).not.toBeVisible();
-    expect(screen.getByText("Developer diagnostics").parentElement).not.toHaveAttribute("open");
-    fireEvent.click(screen.getByText("Developer diagnostics"));
-    expect(screen.getByText("Model probability")).toBeVisible();
+    expect(screen.queryByText("Model probability")).not.toBeInTheDocument();
+    expect(screen.queryByText("Developer diagnostics")).not.toBeInTheDocument();
   });
 
   it("announces unavailable and outside-coverage states, focuses close, and dismisses with Escape", () => {
@@ -44,6 +42,6 @@ describe("SnowInspectPopup", () => {
     view.rerender(<SnowInspectPopup {...props} state="error" />);
     expect(screen.getByRole("alert")).toHaveTextContent("Point values could not be loaded");
     expect(screen.getByRole("region", { name: "Point inspection" })).toBe(popup);
-    expect(screen.getByText("Developer diagnostics").parentElement).not.toHaveAttribute("open");
+    expect(screen.queryByText("Developer diagnostics")).not.toBeInTheDocument();
   });
 });
