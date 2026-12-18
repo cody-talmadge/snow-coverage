@@ -317,15 +317,14 @@ function MapApp() {
         <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
       </header>
 
-      {inspectLocation ? <SnowInspectPopup
-        state={inspectState}
-        inspect={inspect}
-        depthIn={forecastDepthIn}
-        isForecast={Boolean(selectedSnapshot && selectedSnapshot.step > 0 && !selectedSnapshot.held)}
-        onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
-      /> : null}
-
       <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
+        {inspectLocation ? <SnowInspectPopup
+          state={inspectState}
+          inspect={inspect}
+          depthIn={forecastDepthIn}
+          isForecast={Boolean(selectedSnapshot && selectedSnapshot.step > 0 && !selectedSnapshot.held)}
+          onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
+        /> : null}
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">
             <button type="button" className="snow-play" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {

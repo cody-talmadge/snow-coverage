@@ -219,6 +219,10 @@ describe("App", () => {
       type: "geojson",
       data: expect.objectContaining({ features: [expect.objectContaining({ geometry: { type: "Point", coordinates: [-121.7, 45.3] } })] })
     }));
+    const popup = await screen.findByRole("region", { name: "Point inspection" });
+    const controls = screen.getByRole("region", { name: "Snow map controls" });
+    expect(popup.parentElement).toBe(controls);
+    expect(controls.firstElementChild).toBe(popup);
     expect(await screen.findByText("8.0 in")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Show.*10:00 AM PST/ }));
     expect(await screen.findByText("12.4 in")).toBeInTheDocument();
