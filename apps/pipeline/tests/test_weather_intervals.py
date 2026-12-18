@@ -146,3 +146,64 @@ def test_handoff_adds_a_current_frame_without_losing_precipitation():
     assert [step["is_handoff"] for step in steps] == [True, False, False]
     assert [step["emit_frame"] for step in steps] == [True, True, False]
     assert sum(step["precipitation_mm"] for step in steps) == 9
+
+
+def test_processing_failure_after_bootstrap_keeps_previous_publication(monkeypatch, tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    import numpy as np
+    from rasterio.crs import CRS
+    from rasterio.transform import from_origin
+
+    from snow_melt_static.forecast import publish_current_and_forecast
+
+    monkeypatch.setenv("API_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("SNOW_MELT_PUBLISH_MODE", "local")
+    current = tmp_path / "current"
+    current.mkdir()
+    (current / "run_manifest.json").write_text(
+        json.dumps({"run_id": "new", "sources": [{"source_timestamp": BASE.isoformat()}]})
+    )
+    pointer = tmp_path / "runs" / "mt_hood" / "latest-publication.json"
+    pointer.parent.mkdir(parents=True)
+    pointer.write_text('{"previous": true}')
+    now = BASE + timedelta(hours=2)
+    grid, crs = from_origin(0, 1, 1, 1), CRS.from_epsg(32610)
+    values = np.ones((1, 1))
+    future = [
+        {
+            "start_time": now.isoformat(),
+            "valid_time": (now + timedelta(hours=1)).isoformat(),
+            "temperature_c": values,
+            "precipitation_mm": values,
+            "weather_transform": grid,
+            "weather_crs": crs,
+        }
+    ]
+    monkeypatch.setattr("snow_melt_static.forecast.load_model_config", dict)
+    monkeypatch.setattr(
+        "snow_melt_static.forecast.load_forecast_config",
+        lambda: {"frame_interval_hours": 12, "forecast_horizon_hours": 168},
+    )
+    monkeypatch.setattr("snow_melt_static.forecast.run_snow_model", lambda *a, **k: current)
+    monkeypatch.setattr("snow_melt_static.forecast.utc_now", lambda: now.isoformat())
+    monkeypatch.setattr(
+        "snow_melt_static.forecast._get_ndfd_intervals",
+        lambda *a, **k: (
+            {"retrieval_timestamp": now.isoformat(), "issue_time": now.isoformat()},
+            future,
+        ),
+    )
+    monkeypatch.setattr(
+        "snow_melt_static.forecast.get_analyses",
+        lambda *a: ([WeatherInterval(BASE, now, now, "RTMA/MRMS", values, values)], grid, crs),
+    )
+
+    def fail(*args):
+        raise OSError("frame processing failed")
+
+    monkeypatch.setattr("snow_melt_static.forecast._write_forecast_frames", fail)
+    with pytest.raises(OSError, match="frame processing failed"):
+        publish_current_and_forecast(SimpleNamespace(processed_slug="mt_hood"))
+    assert json.loads(pointer.read_text()) == {"previous": True}
