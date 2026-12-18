@@ -161,6 +161,16 @@ def test_forecast_metadata_exposes_snapshot_and_unmodeled_gap(monkeypatch, tmp_p
             "unmodeled_gap_seconds": 32700,
             "gap_assumption": "Snapshot held unchanged until weather starts.",
             "frame_interval_hours": 12,
+            "weather_provenance": [
+                {
+                    "kind": "analysis",
+                    "start_time": "2026-12-06T06:00:00Z",
+                    "end_time": "2026-12-06T07:00:00Z",
+                    "source": "RTMA/MRMS",
+                    "issue_time": None,
+                }
+            ],
+            "forecast_filled_gaps": [],
         },
         "frames": [
             {"index": 0, "valid_time": "2026-12-06T06:00:00Z"},
@@ -175,6 +185,8 @@ def test_forecast_metadata_exposes_snapshot_and_unmodeled_gap(monkeypatch, tmp_p
     assert result["weatherStartTime"] == "2026-12-06T15:05:00Z"
     assert result["unmodeledGapSeconds"] == 32700
     assert result["gapAssumption"] == "Snapshot held unchanged until weather starts."
+    assert result["weatherProvenance"][0]["kind"] == "analysis"
+    assert result["forecastFilledGaps"] == []
     assert result["snapshots"][0]["label"] == "SNODAS estimate"
     assert result["snapshots"][1]["label"] == "Forecast"
 
@@ -182,3 +194,19 @@ def test_forecast_metadata_exposes_snapshot_and_unmodeled_gap(monkeypatch, tmp_p
     result = latest_forecast_metadata(tmp_path)
     assert result["sourceValidTime"] is None
     assert result["snapshots"][0]["label"] == "Current"
+
+
+def test_forecast_frame_labels_distinguish_analyzed_and_filled_periods():
+    from snow_melt_api.snow_layers import _forecast_frame_label
+
+    sequence = {
+        "forecast_handoff_time": "2026-12-07T06:00:00Z",
+        "weather_provenance": [{"kind": "analysis"}],
+        "forecast_filled_gaps": [],
+    }
+    frame = {"index": 1, "valid_time": "2026-12-06T18:00:00Z"}
+    assert _forecast_frame_label(frame, sequence) == "Analysis-based estimate"
+    sequence["forecast_filled_gaps"] = [{"start_time": "2026-12-06T17:00:00Z"}]
+    assert _forecast_frame_label(frame, sequence) == "Estimate with forecast-filled weather"
+    frame["valid_time"] = "2026-12-07T18:00:00Z"
+    assert _forecast_frame_label(frame, sequence) == "Forecast"

@@ -256,7 +256,7 @@ function MapApp() {
   };
 
   const sliderValueText = selectedSnapshot
-    ? `${showingHeld ? "Unchanged SNODAS estimate" : selectedSnapshot.step === 0 ? estimateLabel : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? sourceTime ?? metadata?.runTimestamp)}`
+    ? `${showingHeld ? "Unchanged SNODAS estimate" : selectedSnapshot.step === 0 ? estimateLabel : (selectedSnapshot.label === "Analysis-based estimate" || selectedSnapshot.label === "Estimate with forecast-filled weather") ? selectedSnapshot.label : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? sourceTime ?? metadata?.runTimestamp)}`
     : "Current snow estimate; no forecast frames available";
 
   return (
@@ -305,6 +305,7 @@ function MapApp() {
                 <strong>About this map</strong>
                 <p>Snow depth is an experimental estimate, not safety, avalanche, road, or route guidance.</p>
                 {forecast?.gapAssumption && forecast.sourceValidTime && forecast.weatherStartTime ? <p>Snow is held unchanged from {formatTime(forecast.sourceValidTime)} until forecast weather begins at {formatTime(forecast.weatherStartTime)}.</p> : null}
+                {forecast?.weatherProvenance?.length ? <p>Elapsed weather uses {forecast.weatherProvenance.some((period) => period.kind === "analysis") ? "RTMA temperature and MRMS precipitation analyses" : "saved forecasts"}{forecast.weatherProvenance.some((period) => period.kind === "analysis") && forecast.forecastFilledGaps?.length ? ", with saved forecasts filling gaps" : ""}. Future weather uses the NWS forecast.</p> : null}
                 <p>Model processed: {formatTime(metadata?.runTimestamp)}</p>
               </div>
             </details>

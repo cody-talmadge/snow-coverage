@@ -35,6 +35,8 @@ export type ForecastMetadata = {
   weatherStartTime?: string | null;
   unmodeledGapSeconds?: number | null;
   gapAssumption?: string | null;
+  weatherProvenance?: { start_time: string; end_time: string; source: string; issue_time: string | null; kind: string }[];
+  forecastFilledGaps?: { start_time: string; end_time: string; source: string; issue_time: string | null; kind: string }[];
   frameIntervalHours?: number;
   currentRunTimestamp?: string;
   snapshots?: ForecastSnapshot[];
