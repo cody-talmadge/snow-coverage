@@ -18,7 +18,7 @@ export function getLocationFailureMessage(error: GeolocationPositionError | Erro
 export function getLocationAccuracyMessage(accuracy: number): string {
   return accuracy > 100
     ? `Location accuracy is about ${Math.round(accuracy)} m, so the circle is approximate. Adjust the inspection pin manually if needed.`
-    : `Location found, accurate to about ${Math.round(accuracy)} m. Adjust the inspection pin manually if needed.`;
+    : "";
 }
 
 export function accuracyCircle(lon: number, lat: number, radiusMeters: number): [number, number][] {

@@ -31,7 +31,7 @@ describe("device location", () => {
 
   it("explains poor accuracy, permission denial, timeout, and unavailable fixes", () => {
     expect(getLocationAccuracyMessage(350)).toContain("circle is approximate");
-    expect(getLocationAccuracyMessage(30)).toContain("accurate to about 30 m");
+    expect(getLocationAccuracyMessage(30)).toBe("");
     expect(getLocationFailureMessage({ code: 1, message: "denied" } as GeolocationPositionError)).toContain("permission was denied");
     expect(getLocationFailureMessage({ code: 3, message: "timeout" } as GeolocationPositionError)).toContain("timed out");
     expect(getLocationFailureMessage({ code: 2, message: "unavailable" } as GeolocationPositionError)).toContain("Check device location settings");
