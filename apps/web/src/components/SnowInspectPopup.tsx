@@ -30,7 +30,7 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
   return (
     <section className="snow-inspect-popup" role="region" aria-label="Point inspection" onKeyDown={handleKeyDown}>
       <div className="snow-inspect-row">
-        <dl className="snow-inspect-values" aria-busy={loading}>
+        <dl className="snow-inspect-values snow-inspect-values-centered" aria-busy={loading}>
           <div className="snow-inspect-depth"><dt>Depth</dt><dd aria-live="polite">{depth}</dd></div>
           <div><dt>Elevation</dt><dd>{elevation}</dd></div>
         </dl>

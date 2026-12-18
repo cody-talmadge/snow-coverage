@@ -105,21 +105,21 @@ body {
 .snow-inspect-popup {
   position: relative;
   width: 100%;
-  height: 4.5rem;
+  height: 3.5rem;
   overflow-y: auto;
-  margin-bottom: 0.65rem;
-  padding: 0 0 0.6rem;
+  margin-bottom: 0.55rem;
+  padding: 0 0 0.35rem;
   border-bottom: 1px solid rgb(255 255 255 / 14%);
   background: transparent;
   color: #e9f1ef;
   font-size: 0.75rem;
 }
-.snow-inspect-row { display: grid; height: 3.65rem; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.65rem; }
+.snow-inspect-row { display: grid; height: 2.95rem; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.65rem; }
 .snow-inspect-close { display: grid; width: 1.35rem; height: 1.35rem; flex: none; place-items: center; border: 1px solid rgb(255 255 255 / 35%); border-radius: 0.45rem; color: #f1f6f4; font-size: 0.85rem; line-height: 1; }
 .snow-inspect-close:hover { background: rgb(255 255 255 / 12%); }
 .snow-inspect-close:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 2px; }
-.snow-inspect-values { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 0.4rem 0.75rem; margin: 0; }
-.snow-inspect-values > div { min-width: 0; }
+.snow-inspect-values-centered { display: flex; align-items: center; justify-content: center; gap: clamp(1.25rem, 4vw, 2.5rem); margin: 0; }
+.snow-inspect-values-centered > div { min-width: 0; text-align: center; }
 .snow-inspect-values dt { color: #c6d6d2; font-size: 0.75rem; font-weight: 650; line-height: 1.2; }
 .snow-inspect-values dd { margin-top: 0.15rem; overflow-wrap: anywhere; color: #f5f8f7; font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
 

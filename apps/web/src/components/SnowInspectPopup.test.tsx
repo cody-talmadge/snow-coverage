@@ -21,6 +21,7 @@ describe("SnowInspectPopup", () => {
     expect(row).toHaveClass("snow-inspect-row");
     expect(row).toContainElement(screen.getByText("Depth"));
     expect(row).toContainElement(screen.getByText("Elevation"));
+    expect(screen.getByText("Depth").closest("dl")).toHaveClass("snow-inspect-values-centered");
     expect(screen.queryByText(/45\.3000/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Dec 7, 2026/)).not.toBeInTheDocument();
     expect(screen.queryByText("Model probability")).not.toBeInTheDocument();
