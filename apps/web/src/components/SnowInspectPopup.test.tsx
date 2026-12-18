@@ -28,6 +28,12 @@ describe("SnowInspectPopup", () => {
     expect(screen.queryByText("Developer diagnostics")).not.toBeInTheDocument();
   });
 
+  it("keeps an empty ready view in loading state until values arrive", () => {
+    render(<SnowInspectPopup state="ready" inspect={null} onClose={vi.fn()} />);
+    expect(screen.getAllByText("Loading…")).toHaveLength(2);
+    expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
+  });
+
   it("announces unavailable and outside-coverage states, focuses close, and dismisses with Escape", () => {
     const onClose = vi.fn();
     const view = render(<SnowInspectPopup state="outside" inspect={null} onClose={onClose} />);

@@ -229,6 +229,7 @@ function MapApp() {
   }, [playing, advanceDue, tileStatus, usableSnapshots]);
 
   const handleInspect = useCallback((lat: number, lon: number) => {
+    setInspectState("loading");
     setInspect(null);
     setForecastDepthIn(undefined);
     setInspectLocation({ lat, lon });

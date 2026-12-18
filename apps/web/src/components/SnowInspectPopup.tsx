@@ -19,10 +19,10 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
   }
 
   const value = depthIn === undefined ? inspect?.snowDepthIn : depthIn;
-  const loading = state === "loading";
+  const loading = state === "loading" || (state === "ready" && !inspect);
   const depth = state === "ready" && inspect
     ? value === 0 ? "0 in · no snow" : value === null || value === undefined ? "Unavailable" : `${value.toFixed(1)} in`
-    : state === "loading" ? "Loading…"
+    : loading ? "Loading…"
       : state === "outside" ? "Outside coverage"
         : state === "error" ? "Could not load" : "Unavailable";
   const elevation = state === "ready" && inspect ? formatFeet(inspect.terrain.elevationM) : loading ? "Loading…" : "Unavailable";
@@ -36,7 +36,7 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
         </dl>
         <button ref={closeRef} className="snow-inspect-close" type="button" aria-label="Close point inspection" onClick={onClose}>×</button>
       </div>
-      {state === "loading" ? <span className="sr-only" role="status">Loading point values</span> : null}
+      {loading ? <span className="sr-only" role="status">Loading point values</span> : null}
       {state === "outside" ? <span className="sr-only" role="status">This point is outside snow model coverage.</span> : null}
       {state === "unavailable" ? <span className="sr-only" role="status">Snow depth is unavailable at this point.</span> : null}
       {state === "error" ? <span className="sr-only" role="alert">Point values could not be loaded. Try again by selecting the map.</span> : null}
