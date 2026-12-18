@@ -21,7 +21,7 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose }: SnowInspe
   const value = depthIn === undefined ? inspect?.snowDepthIn : depthIn;
   const loading = state === "loading" || (state === "ready" && !inspect);
   const depth = state === "ready" && inspect
-    ? value === 0 ? "0 in · no snow" : value === null || value === undefined ? "Unavailable" : `${value.toFixed(1)} in`
+    ? value === 0 ? "0 in" : value === null || value === undefined ? "Unavailable" : `${value.toFixed(1)} in`
     : loading ? "Loading…"
       : state === "outside" ? "Outside coverage"
         : state === "error" ? "Could not load" : "Unavailable";

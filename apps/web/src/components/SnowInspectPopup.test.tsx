@@ -15,7 +15,7 @@ describe("SnowInspectPopup", () => {
   it("shows only forecast depth and elevation", () => {
     render(<SnowInspectPopup state="ready" inspect={inspect} depthIn={0} onClose={vi.fn()} />);
     expect(screen.getByText("Depth")).toBeInTheDocument();
-    expect(screen.getByText("0 in · no snow")).toBeInTheDocument();
+    expect(screen.getByText("0 in")).toBeInTheDocument();
     expect(screen.getByText("4,921 ft")).toBeInTheDocument();
     const row = screen.getByRole("button", { name: "Close point inspection" }).parentElement;
     expect(row).toHaveClass("snow-inspect-row");
