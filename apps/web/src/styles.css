@@ -59,15 +59,13 @@ body {
   box-shadow: 0 8px 24px rgb(0 0 0 / 22%);
 }
 .location-control-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: relative;
+  display: block;
   padding: 0;
-  line-height: 0;
 }
 .location-control-button:hover { background: rgb(255 255 255 / 12%); }
 .location-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
-.location-control-icon { display: block; flex: none; width: 20px; height: 20px; color: white; }
+.location-control-icon { position: absolute; inset: 0; display: block; width: 20px; height: 20px; margin: auto; color: white; }
 .location-message { max-width: 20rem; padding: 0.65rem 0.75rem; font-size: 0.75rem; line-height: 1.4; }
 
 .snow-legend {
@@ -126,8 +124,8 @@ body {
 .snow-time-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4.5px; appearance: none; border: 2px solid #dff7ff; border-radius: 50%; background: #4bb4d2; box-shadow: 0 0 0 2px #1a292a; }
 .snow-time-slider::-moz-range-thumb { width: 9px; height: 9px; border: 2px solid #dff7ff; border-radius: 50%; background: #4bb4d2; box-shadow: 0 0 0 2px #1a292a; }
 .snow-time-slider:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; border-radius: 4px; }
-.snow-ticks { position: absolute; top: 50%; right: 6px; left: 6px; display: flex; align-items: center; justify-content: space-between; transform: translateY(-50%); pointer-events: none; }
-.snow-tick { width: 12px; height: 8px; margin: 0 -6px; }
+.snow-ticks { position: absolute; top: calc(50% + 0.7rem); right: 6px; left: 6px; display: flex; align-items: center; justify-content: space-between; transform: translateY(-50%); pointer-events: none; }
+.snow-tick { width: 12px; height: 8px; margin: 0 -6px; background: transparent; }
 .snow-tick::after { display: block; width: 2px; height: 5px; margin: auto; border-radius: 1px; background: #80918e; content: ""; }
 .snow-tick.is-selected::after { background: #9dddf0; }
 .snow-info { position: static; align-self: flex-end; margin-bottom: 0.35rem; }
