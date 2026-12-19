@@ -335,6 +335,12 @@ function MapApp() {
       </header>
 
       <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
+        {inspectLocation ? <SnowInspectPopup
+          state={inspectState}
+          inspect={inspect}
+          depthIn={forecastDepthIn}
+          onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
+        /> : null}
         <div className="snow-share-row">
           <button type="button" className="snow-share-button" onClick={() => { void shareCurrentLocation(); }} aria-label="Share this map location">
             <svg viewBox="0 0 24 24" aria-hidden="true" className="snow-share-icon"><path d="M12 16V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -342,12 +348,6 @@ function MapApp() {
           </button>
           {shareNotice ? <span key={shareNotice} className="snow-share-notice" role="status">{shareNotice}</span> : null}
         </div>
-        {inspectLocation ? <SnowInspectPopup
-          state={inspectState}
-          inspect={inspect}
-          depthIn={forecastDepthIn}
-          onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
-        /> : null}
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">
             <button type="button" className="snow-play" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {
