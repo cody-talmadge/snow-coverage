@@ -199,6 +199,7 @@ body {
 .condition-close { width: 2rem; height: 2rem; border: 1px solid rgb(255 255 255 / 25%); border-radius: 0.5rem; font-size: 1.25rem; }
 .condition-card form, .condition-card label { display: grid; min-width: 0; gap: 0.3rem; }
 .condition-card form { gap: 0.65rem; }
+.condition-observed-mobile { display: none; }
 .condition-card label span, .condition-card legend span { color: #b7c8c5; font-size: 0.72rem; font-weight: 450; }
 .condition-card input:not([type="radio"]), .condition-card select, .condition-card textarea { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; min-height: 2.35rem; padding: 0.45rem 0.55rem; border: 1px solid rgb(255 255 255 / 25%); border-radius: 0.5rem; background: #f5f8f7; color: #172321; font: inherit; }
 .condition-card textarea { resize: vertical; }
@@ -218,7 +219,10 @@ body {
 @media (max-width: 640px) {
   .condition-overlay { top: auto; right: max(0.5rem, env(safe-area-inset-right)); bottom: max(0.5rem, env(safe-area-inset-bottom)); left: max(0.5rem, env(safe-area-inset-left)); width: auto; max-width: 100%; height: min(78dvh, 43rem); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); }
   .condition-card { padding: 0.85rem; }
-  .condition-card input[type="datetime-local"] { min-width: 0; max-width: 100%; font-size: 16px; }
+  .condition-observed-desktop { display: none !important; }
+  .condition-observed-mobile { display: grid; min-width: 0; gap: 0.3rem; }
+  .condition-observed-mobile > span { color: #f3f7f6; }
+  .condition-observed-mobile input { width: 100%; min-width: 0; max-width: 100%; font-size: 16px; }
   .report-instruction { top: 8.4rem; }
 }
 .map-about-link:focus-visible, .about-page a:focus-visible { outline: 3px solid #1682a0; outline-offset: 3px; border-radius: 2px; }

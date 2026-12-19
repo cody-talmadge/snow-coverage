@@ -24,6 +24,7 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
   const deviceLocationRef = useRef<ReportLocation | null>(null);
   const geoMessageRef = useRef("");
   const readyLocation = useMemo(() => `Selected location ${location.lat.toFixed(5)}, ${location.lon.toFixed(5)}`, [location]);
+  const [observedDate, observedTime = ""] = observedAt.split("T");
   const locationSupported = isSupportedReportLocation(location.lat, location.lon);
   useEffect(() => { headingRef.current?.focus(); }, []);
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) { if (event.key === "Escape") onClose(); }
@@ -31,6 +32,16 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
   function setGeoNotice(message: string) {
     geoMessageRef.current = message;
     setGeoMessage(message);
+  }
+
+  function updateObservedDate(value: string) {
+    setObservedAt((current) => `${value}T${current.split("T")[1] ?? ""}`);
+    setSubmissionId("");
+  }
+
+  function updateObservedTime(value: string) {
+    setObservedAt((current) => `${current.split("T")[0] ?? ""}T${value}`);
+    setSubmissionId("");
   }
 
   useEffect(() => {
@@ -77,7 +88,12 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
     <div className="condition-scroll">
     <form onSubmit={submit}>
       <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the Mt. Hood reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
-      <label>When did you observe these conditions? <span>(Pacific time)</span><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></label>
+      <label className="condition-observed-desktop">When did you observe these conditions? <span>(Pacific time)</span><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></label>
+      <div className="condition-observed-mobile">
+        <span>When did you observe these conditions? <span>(Pacific time)</span></span>
+        <label>Date<input required type="date" value={observedDate} onChange={(event) => updateObservedDate(event.target.value)} /></label>
+        <label>Time<input required type="time" value={observedTime} onChange={(event) => updateObservedTime(event.target.value)} /></label>
+      </div>
       <fieldset><legend>Snow coverage <span>(required)</span></legend><div className="condition-choices">{coverage.map(([value, label]) => <label key={value}><input required type="radio" name="coverage" value={value} checked={snowCoverage === value} onChange={() => { setSnowCoverage(value); setSubmissionId(""); }} />{label}</label>)}</div></fieldset>
       <label>Approximate snow depth <span>(optional, inches)</span><input type="number" min="0" max="1000" step="0.5" inputMode="decimal" value={depth} onChange={(event) => { setDepth(event.target.value); setSubmissionId(""); }} /></label>
       <label>Surface type <span>(optional)</span><select value={surface} onChange={(event) => { setSurface(event.target.value); setSubmissionId(""); }}><option value="">Choose a surface</option>{surfaces.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
