@@ -84,7 +84,7 @@ describe("MapView frame switching", () => {
 
     expect(onTileStatus).toHaveBeenLastCalledWith("loading");
 
-    const selectedSourceId = mapState.sources.at(-1)?.sourceId;
+    const selectedSourceId = mapState.sources[mapState.sources.length - 1]?.sourceId;
     expect(selectedSourceId).toBeDefined();
     mapState.loadedSources.add(selectedSourceId!);
     act(() => mapState.events.sourcedata?.({ sourceId: selectedSourceId, isSourceLoaded: true }));
