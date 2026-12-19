@@ -312,7 +312,7 @@ function MapApp() {
       <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} />
       <AdminConsole />
 
-      <header className="snow-map-header snow-map-brand absolute left-3 top-3 z-10 sm:left-5 sm:top-5">
+      <header className="snow-map-brand absolute left-3 top-3 z-10 sm:left-5 sm:top-5">
         <a className="map-brand-link" href={`/about${mapUrlSuffix}`} aria-label="About & FAQ" title="About & FAQ">
           <img src="/favicon.svg" alt="" width="48" height="48" />
         </a>
