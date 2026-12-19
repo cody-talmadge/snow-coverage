@@ -100,6 +100,14 @@ body {
   backdrop-filter: blur(16px);
 }
 
+.snow-share-row { display: flex; min-height: 1.75rem; align-items: center; justify-content: flex-end; gap: 0.65rem; margin-bottom: 0.25rem; }
+.snow-share-button { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.55rem; border: 1px solid rgb(255 255 255 / 25%); border-radius: 0.55rem; color: #e9f5f2; font-size: 0.7rem; font-weight: 650; line-height: 1; }
+.snow-share-button:hover { background: rgb(255 255 255 / 12%); }
+.snow-share-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 2px; }
+.snow-share-icon { width: 0.85rem; height: 0.85rem; }
+.snow-share-notice { color: #b8e8f4; font-size: 0.7rem; animation: snow-share-fade 3.2s ease-out both; }
+@keyframes snow-share-fade { 0%, 65% { opacity: 1; } 100% { opacity: 0; } }
+
 .snow-map-header { max-width: calc(100% - 5rem); padding: 0.75rem 1rem; }
 
 .snow-inspect-popup {

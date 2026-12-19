@@ -106,6 +106,7 @@ function MapApp() {
   const [forecastDepthIn, setForecastDepthIn] = useState<number | null | undefined>(undefined);
   const [hoverLocation, setHoverLocation] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
   const [activeBand, setActiveBand] = useState<number | null>(null);
+  const [shareNotice, setShareNotice] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const selectedValidTimeRef = useRef<string | null>(null);
 
@@ -191,6 +192,21 @@ function MapApp() {
     ? nextSnapshot.step === 0 ? currentTileUrl : withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
     : null;
   const onTileStatus = useCallback((status: "loading" | "loaded" | "error") => setTileStatus(status), []);
+
+  useEffect(() => {
+    if (!shareNotice) return;
+    const timeout = window.setTimeout(() => setShareNotice(""), 3200);
+    return () => window.clearTimeout(timeout);
+  }, [shareNotice]);
+
+  const shareCurrentLocation = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setShareNotice("Link copied");
+    } catch {
+      setShareNotice("Could not copy link");
+    }
+  };
 
   useEffect(() => {
     const refreshClock = () => setNow(Date.now());
@@ -319,6 +335,13 @@ function MapApp() {
       </header>
 
       <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
+        <div className="snow-share-row">
+          <button type="button" className="snow-share-button" onClick={() => { void shareCurrentLocation(); }} aria-label="Share this map location">
+            <svg viewBox="0 0 24 24" aria-hidden="true" className="snow-share-icon"><path d="M12 16V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v7h14v-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            <span>Share</span>
+          </button>
+          {shareNotice ? <span key={shareNotice} className="snow-share-notice" role="status">{shareNotice}</span> : null}
+        </div>
         {inspectLocation ? <SnowInspectPopup
           state={inspectState}
           inspect={inspect}
