@@ -101,8 +101,10 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByTestId("map-container")).toBeInTheDocument();
-    expect(screen.getByText("Mt. Hood · Oregon")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Snow Depth Estimate" })).toBeInTheDocument();
+    const aboutLink = screen.getByRole("link", { name: "About & FAQ" });
+    expect(aboutLink.querySelector("img")).toHaveAttribute("src", "/favicon.svg");
+    expect(screen.queryByText("Mt. Hood · Oregon")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Snow Depth Estimate" })).not.toBeInTheDocument();
 
     await waitFor(() => {
       expect(screen.getByText(/No current snow run is available yet/)).toBeInTheDocument();

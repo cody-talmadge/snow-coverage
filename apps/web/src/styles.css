@@ -107,6 +107,10 @@ body {
 }
 
 .snow-map-header { max-width: calc(100% - 5rem); padding: 0.75rem 1rem; }
+.snow-map-brand { width: 3rem; height: 3rem; padding: 0; }
+.map-brand-link { display: grid; width: 100%; height: 100%; place-items: center; border-radius: 0.7rem; }
+.map-brand-link img { display: block; width: 3rem; height: 3rem; border-radius: 0.75rem; }
+.map-brand-link:focus-visible { outline: 3px solid #9bd8ea; outline-offset: 3px; }
 
 .snow-inspect-popup {
   position: relative;
@@ -173,8 +177,7 @@ body {
   .share-message { animation: none; }
 }
 
-.map-about-link { display: inline-block; margin-top: 0.4rem; color: #a9e4f4; font-size: 0.75rem; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
-.map-about-link:focus-visible, .about-page a:focus-visible { outline: 3px solid #1682a0; outline-offset: 3px; border-radius: 2px; }
+.about-page a:focus-visible { outline: 3px solid #1682a0; outline-offset: 3px; border-radius: 2px; }
 .about-page { min-height: 100%; background: #f4f7f4; color: #20332e; }
 .about-content { max-width: 48rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; line-height: 1.7; overflow-wrap: anywhere; }
 .about-content a { color: #075e75; text-decoration: underline; text-underline-offset: 3px; }
