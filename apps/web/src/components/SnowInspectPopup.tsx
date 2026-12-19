@@ -41,7 +41,7 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose, onReport }:
       {state === "outside" ? <span className="sr-only" role="status">This point is outside snow model coverage.</span> : null}
       {state === "unavailable" ? <span className="sr-only" role="status">Snow depth is unavailable at this point.</span> : null}
       {state === "error" ? <span className="sr-only" role="alert">Point values could not be loaded. Try again by selecting the map.</span> : null}
-      {onReport ? <button type="button" className="condition-link" onClick={onReport}>Report conditions here</button> : null}
+      {onReport ? <button type="button" className="report-start report-start-inline" onClick={onReport}>Report conditions here</button> : null}
     </section>
   );
 }
