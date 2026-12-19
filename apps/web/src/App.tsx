@@ -17,6 +17,7 @@ import { selectTimelineFrames } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
 import { sampleSnowTile } from "./lib/snowTileColor";
 import { SnowInspectPopup } from "./components/SnowInspectPopup";
+import { ConditionReportForm, type ReportLocation } from "./components/ConditionReportForm";
 
 const SNOW_DEPTH_BANDS = [
   { label: "<1", color: "#9fe8f3" }, { label: "1–2", color: "#5dc1eb" },
@@ -107,6 +108,9 @@ function MapApp() {
   const [hoverLocation, setHoverLocation] = useState<{ lat: number; lon: number; zoom: number } | null>(null);
   const [activeBand, setActiveBand] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [reportMode, setReportMode] = useState(false);
+  const [reportLocation, setReportLocation] = useState<ReportLocation | null>(null);
+  const [reportAdjusting, setReportAdjusting] = useState(false);
   const selectedValidTimeRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -234,6 +238,11 @@ function MapApp() {
     setForecastDepthIn(undefined);
     setInspectLocation({ lat, lon });
   }, []);
+  const handleReportMapPoint = useCallback((lat: number, lon: number) => {
+    setReportLocation({ lat, lon });
+    setReportMode(false);
+    setReportAdjusting(false);
+  }, []);
 
   useEffect(() => {
     if (!inspectLocation) return;
@@ -309,7 +318,7 @@ function MapApp() {
 
   return (
     <main className="relative h-full min-h-[34rem] w-full overflow-hidden bg-snow">
-      <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} />
+      <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} reportSelection={reportMode || reportAdjusting} reportLocation={reportLocation} onReportLocation={handleReportMapPoint} />
       <AdminConsole />
 
       <header className="snow-map-brand absolute left-3 top-3 z-10 sm:left-5 sm:top-5">
@@ -317,13 +326,19 @@ function MapApp() {
           <img src="/favicon.svg" alt="" width="48" height="48" />
         </a>
       </header>
+      <button className="report-start absolute left-3 top-[4.5rem] z-10 sm:left-5" type="button" onClick={() => { setInspectLocation(null); setReportMode(true); setReportAdjusting(false); setReportLocation(null); }}>Report conditions</button>
+
+      {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
+      {reportAdjusting ? <div className="report-instruction" role="status"><span>Tap the map to adjust your report location.</span><button type="button" onClick={() => setReportAdjusting(false)}>Done</button></div> : null}
+      {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={setReportLocation} onAdjust={() => setReportAdjusting(true)} onClose={() => { setReportLocation(null); setReportAdjusting(false); }} /></div> : null}
 
       <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
-        {inspectLocation ? <SnowInspectPopup
+        {inspectLocation && !reportLocation ? <SnowInspectPopup
           state={inspectState}
           inspect={inspect}
           depthIn={forecastDepthIn}
           onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
+          onReport={() => { setReportLocation(inspectLocation); setReportMode(false); }}
         /> : null}
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">

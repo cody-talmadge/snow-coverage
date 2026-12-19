@@ -11,6 +11,9 @@ type MapViewProps = {
   onInspect: (lat: number, lon: number) => void;
   onHover: (location: { lat: number; lon: number; zoom: number } | null) => void;
   onTileStatus?: (status: "loading" | "loaded" | "error") => void;
+  reportSelection?: boolean;
+  reportLocation?: { lat: number; lon: number } | null;
+  onReportLocation?: (lat: number, lon: number) => void;
 };
 
 const SNOW_LAYER_OPACITY = 1;
@@ -27,7 +30,7 @@ type SnowLayerRef = {
   url: string;
 };
 
-export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTileStatus }: MapViewProps) {
+export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTileStatus, reportSelection = false, reportLocation, onReportLocation }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const activeSnowRef = useRef<SnowLayerRef | null>(null);
@@ -38,8 +41,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const suppressNextUrlSyncRef = useRef(false);
   const locateMeRef = useRef<() => void>(() => {});
   const dismissLocationMessageRef = useRef<() => void>(() => {});
+  const reportSelectionRef = useRef(reportSelection);
+  const onReportLocationRef = useRef(onReportLocation);
   const [locationMessage, setLocationMessage] = useState("");
   const [shareMessage, setShareMessage] = useState("");
+  reportSelectionRef.current = reportSelection;
+  onReportLocationRef.current = onReportLocation;
 
   useEffect(() => {
     if (!locationMessage) return;
@@ -166,6 +173,11 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     });
     map.on("click", (event) => {
       dismissLocationMessageRef.current();
+      if (reportSelectionRef.current) {
+        showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
+        onReportLocationRef.current?.(event.lngLat.lat, event.lngLat.lng);
+        return;
+      }
       showInspectionPoint(map, event.lngLat.lat, event.lngLat.lng);
       onInspect(event.lngLat.lat, event.lngLat.lng);
     });
@@ -200,6 +212,14 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       mapRef.current = null;
     };
   }, [onInspect, onHover, onTileStatus]);
+
+  useEffect(() => {
+    if (!reportLocation) return;
+    const map = mapRef.current;
+    if (!map) return;
+    showInspectionPoint(map, reportLocation.lat, reportLocation.lon);
+    if (!reportSelection) map.flyTo({ center: [reportLocation.lon, reportLocation.lat], zoom: Math.max(map.getZoom(), 11) });
+  }, [reportLocation, reportSelection]);
 
   const locateMe = () => {
     setLocationMessage("Finding your location…");

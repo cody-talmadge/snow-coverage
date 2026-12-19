@@ -178,6 +178,38 @@ body {
 }
 
 .about-page a:focus-visible { outline: 3px solid #1682a0; outline-offset: 3px; border-radius: 2px; }
+.map-about-link { display: inline-block; margin-top: 0.4rem; color: #a9e4f4; font-size: 0.75rem; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.report-start, .condition-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 0.45rem 0.8rem; border-radius: 0.65rem; background: #b9e8f4; color: #102628; font-size: 0.78rem; font-weight: 750; }
+.report-start { margin-top: 0.6rem; }
+.report-start:hover, .condition-primary:hover { background: #d9f4fb; }
+.report-instruction { position: absolute; z-index: 12; top: 5.5rem; left: 50%; display: flex; align-items: center; gap: 0.75rem; width: max-content; max-width: calc(100% - 1.5rem); transform: translateX(-50%); padding: 0.7rem 0.85rem; border: 1px solid rgb(255 255 255 / 18%); border-radius: 0.8rem; background: rgb(20 29 30 / 96%); color: white; font-size: 0.8rem; box-shadow: 0 8px 24px rgb(0 0 0 / 24%); }
+.report-instruction button, .condition-actions button { color: #a9e4f4; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.condition-overlay { position: absolute; z-index: 14; top: 1rem; right: 1rem; bottom: 1rem; width: min(25rem, calc(100% - 2rem)); }
+.condition-card { height: 100%; overflow-y: auto; padding: 1rem; border: 1px solid rgb(255 255 255 / 15%); border-radius: 1rem; background: rgb(20 29 30 / 97%); color: #f3f7f6; box-shadow: 0 12px 32px rgb(0 0 0 / 32%); font-size: 0.82rem; }
+.condition-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.55rem; }
+.condition-heading h2, .condition-card h2 { font-size: 1.1rem; font-weight: 750; }
+.condition-close { width: 2rem; height: 2rem; border: 1px solid rgb(255 255 255 / 25%); border-radius: 0.5rem; font-size: 1.25rem; }
+.condition-card form, .condition-card label { display: grid; gap: 0.3rem; }
+.condition-card form { gap: 0.65rem; }
+.condition-card label span, .condition-card legend span { color: #b7c8c5; font-size: 0.72rem; font-weight: 450; }
+.condition-card input:not([type="radio"]), .condition-card select, .condition-card textarea { width: 100%; min-height: 2.35rem; padding: 0.45rem 0.55rem; border: 1px solid rgb(255 255 255 / 25%); border-radius: 0.5rem; background: #f5f8f7; color: #172321; font: inherit; }
+.condition-card textarea { resize: vertical; }
+.condition-card :focus-visible { outline: 2px solid #9bd8ea; outline-offset: 2px; }
+.condition-location { padding: 0.65rem; border-radius: 0.6rem; background: rgb(255 255 255 / 7%); }
+.condition-location p + p { margin-top: 0.3rem; color: #d2e2df; font-size: 0.72rem; }
+.condition-actions { display: flex; gap: 1rem; margin-top: 0.35rem; }
+.condition-card fieldset { min-width: 0; }
+.condition-card legend { margin-bottom: 0.25rem; font-weight: 700; }
+.condition-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }
+.condition-choices label { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem; border-radius: 0.45rem; background: rgb(255 255 255 / 7%); font-size: 0.75rem; }
+.condition-choices input { accent-color: #73cfe4; }
+.condition-privacy { color: #bdceca; font-size: 0.69rem; line-height: 1.4; }
+.condition-error { color: #ffd1bd; font-size: 0.75rem; }
+.condition-primary { width: 100%; border: 0; }
+.condition-primary:disabled { opacity: 0.55; }
+.condition-link { display: block; margin: 0.35rem auto 0; color: #a9e4f4; font-size: 0.73rem; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 640px) { .condition-overlay { top: auto; right: 0.5rem; bottom: 0.5rem; left: 0.5rem; width: auto; height: min(78vh, 43rem); } .condition-card { padding: 0.85rem; } .report-instruction { top: 8.4rem; } }
+.map-about-link:focus-visible, .about-page a:focus-visible { outline: 3px solid #1682a0; outline-offset: 3px; border-radius: 2px; }
 .about-page { min-height: 100%; background: #f4f7f4; color: #20332e; }
 .about-content { max-width: 48rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; line-height: 1.7; overflow-wrap: anywhere; }
 .about-content a { color: #075e75; text-decoration: underline; text-underline-offset: 3px; }

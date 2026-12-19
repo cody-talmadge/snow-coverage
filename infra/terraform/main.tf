@@ -9,6 +9,7 @@ resource "google_project_service" "required" {
   for_each = toset([
     "artifactregistry.googleapis.com",
     "cloudscheduler.googleapis.com",
+    "firestore.googleapis.com",
     "iam.googleapis.com",
     "run.googleapis.com",
     "secretmanager.googleapis.com",
@@ -87,6 +88,24 @@ resource "google_service_account" "api" {
   display_name = "Snow coverage public API"
 }
 
+# Private Native mode database for field reports. Reports use their own
+# collection and are never stored with public model publication objects.
+resource "google_firestore_database" "condition_reports" {
+  project                 = var.project_id
+  name                    = "(default)"
+  location_id             = var.firestore_location
+  type                    = "FIRESTORE_NATIVE"
+  deletion_policy         = "ABANDON"
+  delete_protection_state = "DELETE_PROTECTION_ENABLED"
+  depends_on              = [google_project_service.required]
+}
+
+resource "google_project_iam_member" "api_firestore_user" {
+  project = var.project_id
+  role    = "roles/datastore.user"
+  member  = "serviceAccount:${google_service_account.api.email}"
+}
+
 resource "google_service_account" "worker" {
   account_id   = "${var.name_prefix}-worker"
   display_name = "Snow coverage pipeline jobs"
@@ -134,9 +153,9 @@ resource "google_secret_manager_secret_iam_member" "api_session_reader" {
 }
 
 resource "google_cloud_run_v2_job" "admin" {
-  depends_on   = [google_project_service.required]
-  name         = local.admin_job_name
-  location     = var.region
+  depends_on = [google_project_service.required]
+  name       = local.admin_job_name
+  location   = var.region
 
   template {
     task_count  = 1
@@ -229,9 +248,9 @@ resource "google_cloud_run_v2_job" "admin" {
 }
 
 resource "google_cloud_run_v2_job" "scheduled" {
-  depends_on   = [google_project_service.required]
-  name         = local.cron_job_name
-  location     = var.region
+  depends_on = [google_project_service.required]
+  name       = local.cron_job_name
+  location   = var.region
 
   template {
     task_count  = 1
@@ -328,6 +347,8 @@ resource "google_cloud_run_v2_service" "api" {
     google_project_service.required,
     google_storage_bucket_iam_member.api_data_reader,
     google_storage_bucket_iam_member.api_control_admin,
+    google_project_iam_member.api_firestore_user,
+    google_firestore_database.condition_reports,
     google_secret_manager_secret_iam_member.api_password_reader,
     google_secret_manager_secret_iam_member.api_session_reader,
     google_cloud_run_v2_job_iam_member.api_invokes_admin,
@@ -359,6 +380,14 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "API_ENV"
         value = "production"
+      }
+      env {
+        name  = "CONDITION_REPORTS_BACKEND"
+        value = "firestore"
+      }
+      env {
+        name  = "GOOGLE_CLOUD_PROJECT"
+        value = var.project_id
       }
       env {
         name  = "API_DATA_ROOT"
