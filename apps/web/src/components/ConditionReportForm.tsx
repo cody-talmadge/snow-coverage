@@ -21,24 +21,39 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
   const [message, setMessage] = useState("");
   const [geoMessage, setGeoMessage] = useState("");
   const [submissionId, setSubmissionId] = useState("");
+  const deviceLocationRef = useRef<ReportLocation | null>(null);
+  const geoMessageRef = useRef("");
   const readyLocation = useMemo(() => `Selected location ${location.lat.toFixed(5)}, ${location.lon.toFixed(5)}`, [location]);
   const locationSupported = isSupportedReportLocation(location.lat, location.lon);
   useEffect(() => { headingRef.current?.focus(); }, []);
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) { if (event.key === "Escape") onClose(); }
 
+  function setGeoNotice(message: string) {
+    geoMessageRef.current = message;
+    setGeoMessage(message);
+  }
+
+  useEffect(() => {
+    const deviceLocation = deviceLocationRef.current;
+    if (deviceLocation?.lat === location.lat && deviceLocation.lon === location.lon) return;
+    deviceLocationRef.current = null;
+    if (geoMessageRef.current) setGeoNotice("");
+  }, [location.lat, location.lon]);
+
   async function handleUseMyLocation() {
-    setGeoMessage("Finding your location…");
+    setGeoNotice("Finding your location…");
     try {
       const position = await requestDevicePosition(navigator.geolocation);
       const point = { lat: position.coords.latitude, lon: position.coords.longitude };
       if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon) || !Number.isFinite(position.coords.accuracy) || position.coords.accuracy < 0) {
-        setGeoMessage("The location fix was invalid. Select the location manually on the map.");
+        setGeoNotice("The location fix was invalid. Select the location manually on the map.");
         return;
       }
+      deviceLocationRef.current = point;
       onLocationChange(point);
       const accuracyMessage = getLocationAccuracyMessage(position.coords.accuracy).replace("so the circle is approximate.", "so this pin is approximate.");
-      setGeoMessage(accuracyMessage || `Location accuracy about ${Math.round(position.coords.accuracy)} m.`);
-    } catch (error) { setGeoMessage(getLocationFailureMessage(error as GeolocationPositionError | Error)); }
+      setGeoNotice(accuracyMessage || `Location accuracy about ${Math.round(position.coords.accuracy)} m.`);
+    } catch (error) { setGeoNotice(getLocationFailureMessage(error as GeolocationPositionError | Error)); }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {

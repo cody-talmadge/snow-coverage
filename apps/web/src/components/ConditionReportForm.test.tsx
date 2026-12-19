@@ -29,4 +29,23 @@ describe("condition report form", () => {
     expect(request).toMatchObject({ lat: 45.5, lon: -121.8, snow_coverage: "patchy_snow", depth_in: 8, notes: "Trail is clearing" });
     expect(screen.getByText("Thanks for reporting conditions")).toBeInTheDocument();
   });
+
+  it("keeps device accuracy with the device point and clears it after a map change", async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, "geolocation");
+    const getCurrentPosition = vi.fn((success: PositionCallback) => success({
+      coords: { latitude: 45.51, longitude: -121.81, accuracy: 250 }
+    } as GeolocationPosition));
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition } });
+    const onLocationChange = vi.fn();
+    const renderForm = (location: { lat: number; lon: number }) => <ConditionReportForm location={location} onLocationChange={onLocationChange} onClose={() => {}} />;
+    const view = render(renderForm({ lat: 45.5, lon: -121.8 }));
+    fireEvent.click(screen.getByRole("button", { name: "Use my location" }));
+    await waitFor(() => expect(onLocationChange).toHaveBeenCalledWith({ lat: 45.51, lon: -121.81 }));
+    view.rerender(renderForm({ lat: 45.51, lon: -121.81 }));
+    expect(screen.getByRole("status")).toHaveTextContent(/250 m.*pin is approximate/);
+    view.rerender(renderForm({ lat: 45.52, lon: -121.82 }));
+    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    if (original) Object.defineProperty(navigator, "geolocation", original);
+    else Reflect.deleteProperty(navigator, "geolocation");
+  });
 });
