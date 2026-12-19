@@ -353,7 +353,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   return <div className="relative h-full w-full">
     <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
     {locationMessage ? <p className="location-message absolute left-1/2 top-1/2 z-10 w-max max-w-[min(20rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2" role="status">{locationMessage}</p> : null}
-    {shareMessage ? <p className="share-message absolute left-1/2 top-4 z-10 -translate-x-1/2" role="status" aria-live="polite">{shareMessage}</p> : null}
+    {shareMessage ? <p className="share-message absolute left-1/2 top-4 z-20 -translate-x-1/2" role="status" aria-live="polite">{shareMessage}</p> : null}
   </div>;
 }
 
