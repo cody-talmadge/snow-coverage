@@ -1,0 +1,94 @@
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mapState = vi.hoisted(() => ({
+  events: {} as Record<string, (event?: unknown) => void>,
+  loadedSources: new Set<string>(),
+  layers: new Set<string>(),
+  removedSources: new Set<string>(),
+  sources: [] as Array<{ sourceId: string; tiles: string[] }>,
+  addSource: vi.fn(),
+  addLayer: vi.fn(),
+  setPaintProperty: vi.fn()
+}));
+
+vi.mock("maplibre-gl", () => ({
+  default: {
+    Map: vi.fn(() => ({
+      addControl: vi.fn(),
+      addSource: (sourceId: string, source: { tiles: string[] }) => {
+        mapState.sources.push({ sourceId, tiles: source.tiles });
+        mapState.addSource(sourceId, source);
+      },
+      addLayer: (layer: { id: string }) => {
+        mapState.layers.add(layer.id);
+        mapState.addLayer(layer);
+      },
+      getLayer: (layerId: string) => mapState.layers.has(layerId),
+      getSource: (sourceId: string) => mapState.sources.some((source) => source.sourceId === sourceId),
+      isStyleLoaded: () => true,
+      isSourceLoaded: (sourceId: string) => mapState.loadedSources.has(sourceId),
+      on: (event: string, callback: (event?: unknown) => void) => { mapState.events[event] = callback; },
+      once: vi.fn(),
+      remove: vi.fn(),
+      removeLayer: (layerId: string) => { mapState.layers.delete(layerId); },
+      removeSource: (sourceId: string) => {
+        mapState.removedSources.add(sourceId);
+        mapState.sources = mapState.sources.filter((source) => source.sourceId !== sourceId);
+      },
+      setPaintProperty: mapState.setPaintProperty
+    })),
+    NavigationControl: vi.fn(),
+    AttributionControl: vi.fn()
+  }
+}));
+
+import { MapView } from "./MapView";
+
+describe("MapView frame switching", () => {
+  beforeEach(() => {
+    mapState.events = {};
+    mapState.loadedSources.clear();
+    mapState.layers.clear();
+    mapState.removedSources.clear();
+    mapState.sources = [];
+    mapState.addSource.mockClear();
+    mapState.addLayer.mockClear();
+    mapState.setPaintProperty.mockClear();
+  });
+
+  afterEach(cleanup);
+
+  it("keeps the previous frame visible until the selected frame loads", () => {
+    const onTileStatus = vi.fn();
+    const onInspect = vi.fn();
+    const onHover = vi.fn();
+    const view = render(
+      <MapView snowTileUrl="frame-a" nextSnowTileUrl={null} onInspect={onInspect} onHover={onHover} onTileStatus={onTileStatus} />
+    );
+    const firstSourceId = mapState.sources[0].sourceId;
+    mapState.loadedSources.add(firstSourceId);
+    act(() => mapState.events.idle?.());
+    expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
+
+    view.rerender(
+      <MapView snowTileUrl="frame-b" nextSnowTileUrl={null} onInspect={onInspect} onHover={onHover} onTileStatus={onTileStatus} />
+    );
+    expect(onTileStatus).toHaveBeenLastCalledWith("loading");
+    expect(mapState.removedSources).not.toContain(firstSourceId);
+
+    act(() => {
+      mapState.events.sourcedata?.({ sourceId: firstSourceId, isSourceLoaded: true });
+      mapState.events.idle?.();
+    });
+
+    expect(onTileStatus).toHaveBeenLastCalledWith("loading");
+
+    const selectedSourceId = mapState.sources[mapState.sources.length - 1]?.sourceId;
+    expect(selectedSourceId).toBeDefined();
+    mapState.loadedSources.add(selectedSourceId!);
+    act(() => mapState.events.sourcedata?.({ sourceId: selectedSourceId, isSourceLoaded: true }));
+    expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
+    expect(mapState.removedSources).toContain(firstSourceId);
+  });
+});
