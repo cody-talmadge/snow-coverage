@@ -101,6 +101,15 @@ body {
 }
 
 .snow-map-header { max-width: calc(100% - 5rem); padding: 0.75rem 1rem; }
+.snow-map-header { display: flex; align-items: flex-start; gap: 0.8rem; }
+.snow-map-header-copy { min-width: 0; }
+.share-map-control { position: relative; flex: none; }
+.share-map-button { display: inline-flex; min-height: 2.2rem; align-items: center; gap: 0.4rem; padding: 0 0.65rem; border: 1px solid rgb(255 255 255 / 28%); border-radius: 0.65rem; color: #f3f8f6; font-size: 0.75rem; font-weight: 650; }
+.share-map-button:hover { background: rgb(255 255 255 / 12%); }
+.share-map-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: 2px; }
+.share-map-button svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.share-map-notice { position: absolute; z-index: 2; top: calc(100% + 0.45rem); right: 0; width: max-content; padding: 0.5rem 0.7rem; border: 1px solid rgb(255 255 255 / 16%); border-radius: 0.65rem; background: rgb(20 29 30 / 96%); color: white; font-size: 0.75rem; box-shadow: 0 8px 24px rgb(0 0 0 / 24%); animation: share-notice-fade 3s ease forwards; }
+@keyframes share-notice-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
 .snow-inspect-popup {
   position: relative;

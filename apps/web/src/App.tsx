@@ -81,6 +81,36 @@ export function App() {
   return window.location.pathname.replace(/\/$/, "") === "/about" ? <About /> : <MapApp />;
 }
 
+function ShareMapButton() {
+  const [notice, setNotice] = useState("");
+  const noticeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+  }, []);
+
+  const shareMap = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setNotice("Link copied");
+    } catch {
+      setNotice("Could not copy link");
+    }
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(""), 3000);
+  };
+
+  return (
+    <div className="share-map-control">
+      <button type="button" className="share-map-button" onClick={() => void shareMap()} aria-label="Copy map link" title="Copy map link">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.71M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.71-1.71" /></svg>
+        <span>Share</span>
+      </button>
+      {notice ? <span className="share-map-notice" role="status" aria-live="polite">{notice}</span> : null}
+    </div>
+  );
+}
+
 function MapApp() {
   const [mapUrlSuffix, setMapUrlSuffix] = useState(() => window.location.search + window.location.hash);
   useEffect(() => {
@@ -313,9 +343,12 @@ function MapApp() {
       <AdminConsole />
 
       <header className="snow-map-header absolute left-3 top-3 z-10 rounded-2xl px-4 py-3 sm:left-5 sm:top-5">
-        <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
-        <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow Depth Estimate</h1>
-        <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
+        <div className="snow-map-header-copy">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/60">Mt. Hood · Oregon</p>
+          <h1 className="mt-1 text-lg font-semibold leading-tight text-white sm:text-xl">Snow Depth Estimate</h1>
+          <a className="map-about-link" href={`/about${mapUrlSuffix}`}>About &amp; FAQ</a>
+        </div>
+        <ShareMapButton />
       </header>
 
       <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
