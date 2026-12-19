@@ -337,7 +337,7 @@ function MapApp() {
       {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={(point) => handleReportMapPoint(point.lat, point.lon)} onClose={() => { setReportLocation(null); }} /></div> : null}
 
       <div className="snow-bottom-stack absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2">
-        {!selectedMapPoint && !reportMode && !reportLocation ? <button className="report-start" type="button" onClick={() => beginReport(null)}>Report conditions</button> : null}
+        {(!selectedMapPoint || !inspectLocation) && !reportMode && !reportLocation ? <button className="report-start" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
         <section aria-label="Snow map controls" className="snow-timeline">
         {inspectLocation && !reportLocation ? <SnowInspectPopup
           state={inspectState}
@@ -346,7 +346,6 @@ function MapApp() {
           onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
           onReport={() => beginReport(inspectLocation)}
         /> : null}
-        {selectedMapPoint && !inspectLocation && !reportLocation && !reportMode ? <div className="report-selection-action"><button className="report-start" type="button" onClick={() => beginReport(selectedMapPoint)}>Report conditions</button></div> : null}
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">
             <button type="button" className="snow-play" aria-label={playing ? "Pause timeline" : "Play timeline"} onClick={() => {
