@@ -51,16 +51,20 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     appliedSnowUrlRef.current = snowTileUrl;
 
     const map = mapRef.current;
-    const oldLayers = [activeSnowRef.current, pendingSnowRef.current, preloadedSnowRef.current];
+    const oldLoads = [pendingSnowRef.current, preloadedSnowRef.current];
     if (map) {
-      for (const layer of new Set(oldLayers.filter((item): item is SnowLayerRef => item !== null))) {
+      for (const layer of new Set(oldLoads.filter((item): item is SnowLayerRef => item !== null))) {
         removeSnowLayer(map, layer);
         failedSourcesRef.current.delete(layer.sourceId);
       }
     }
-    activeSnowRef.current = null;
     pendingSnowRef.current = null;
     preloadedSnowRef.current = null;
+    if (!snowTileUrl && activeSnowRef.current) {
+      if (map) removeSnowLayer(map, activeSnowRef.current);
+      failedSourcesRef.current.delete(activeSnowRef.current.sourceId);
+      activeSnowRef.current = null;
+    }
     onTileStatus?.(snowTileUrl ? "loading" : "loaded");
   }, [snowTileUrl, onTileStatus]);
 

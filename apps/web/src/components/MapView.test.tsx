@@ -59,7 +59,7 @@ describe("MapView frame switching", () => {
 
   afterEach(cleanup);
 
-  it("removes the previous frame and ignores its late load event after selection changes", () => {
+  it("keeps the previous frame visible until the selected frame loads", () => {
     const onTileStatus = vi.fn();
     const onInspect = vi.fn();
     const onHover = vi.fn();
@@ -75,7 +75,7 @@ describe("MapView frame switching", () => {
       <MapView snowTileUrl="frame-b" nextSnowTileUrl={null} onInspect={onInspect} onHover={onHover} onTileStatus={onTileStatus} />
     );
     expect(onTileStatus).toHaveBeenLastCalledWith("loading");
-    expect(mapState.removedSources).toContain(firstSourceId);
+    expect(mapState.removedSources).not.toContain(firstSourceId);
 
     act(() => {
       mapState.events.sourcedata?.({ sourceId: firstSourceId, isSourceLoaded: true });
@@ -89,5 +89,6 @@ describe("MapView frame switching", () => {
     mapState.loadedSources.add(selectedSourceId!);
     act(() => mapState.events.sourcedata?.({ sourceId: selectedSourceId, isSourceLoaded: true }));
     expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
+    expect(mapState.removedSources).toContain(firstSourceId);
   });
 });
