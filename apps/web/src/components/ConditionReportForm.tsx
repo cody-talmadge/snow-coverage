@@ -72,8 +72,9 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
 
   if (done) return <section className="condition-card" role="dialog" aria-modal="true" aria-labelledby="condition-title"><h2 id="condition-title">Thanks for reporting conditions</h2><p>Your private observation was saved for review.</p><button className="condition-primary" onClick={onClose}>Done</button></section>;
 
-  return <section className="condition-card" role="dialog" aria-modal="true" aria-labelledby="condition-title" onKeyDown={handleKeyDown}>
+  return <section className="condition-card condition-card-form" role="dialog" aria-modal="true" aria-labelledby="condition-title" onKeyDown={handleKeyDown}>
     <div className="condition-heading"><h2 ref={headingRef} id="condition-title" tabIndex={-1}>Report conditions</h2><button type="button" className="condition-close" onClick={onClose} aria-label="Close report form">×</button></div>
+    <div className="condition-scroll">
     <form onSubmit={submit}>
       <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the Mt. Hood reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
       <label>When did you observe these conditions? <span>(Pacific time)</span><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></label>
@@ -85,5 +86,6 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
       {message ? <p className="condition-error" role="alert">{message}</p> : null}
       <button className="condition-primary" type="submit" disabled={busy || !snowCoverage || !locationSupported}>{busy ? "Submitting…" : "Submit report"}</button>
     </form>
+    </div>
   </section>;
 }

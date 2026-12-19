@@ -191,8 +191,10 @@ body {
 .report-instruction { position: absolute; z-index: 12; top: 5.5rem; left: 50%; display: flex; align-items: center; gap: 0.75rem; width: max-content; max-width: calc(100% - 1.5rem); transform: translateX(-50%); padding: 0.7rem 0.85rem; border: 1px solid rgb(255 255 255 / 18%); border-radius: 0.8rem; background: rgb(20 29 30 / 96%); color: white; font-size: 0.8rem; box-shadow: 0 8px 24px rgb(0 0 0 / 24%); }
 .report-instruction button, .condition-actions button { color: #a9e4f4; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
 .condition-overlay { position: absolute; z-index: 14; top: 1rem; right: 1rem; bottom: 1rem; width: min(25rem, calc(100% - 2rem)); min-width: 0; }
-.condition-card { box-sizing: border-box; width: 100%; min-width: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 1rem; border: 1px solid rgb(255 255 255 / 15%); border-radius: 1rem; background: rgb(20 29 30 / 97%); color: #f3f7f6; box-shadow: 0 12px 32px rgb(0 0 0 / 32%); font-size: 0.82rem; }
-.condition-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.55rem; }
+.condition-card { box-sizing: border-box; width: 100%; min-width: 0; height: 100%; overflow: hidden; padding: 1rem; border: 1px solid rgb(255 255 255 / 15%); border-radius: 1rem; background: rgb(20 29 30 / 97%); color: #f3f7f6; box-shadow: 0 12px 32px rgb(0 0 0 / 32%); font-size: 0.82rem; }
+.condition-card-form { display: flex; flex-direction: column; }
+.condition-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+.condition-heading { display: flex; flex: none; align-items: center; justify-content: space-between; margin-bottom: 0.55rem; }
 .condition-heading h2, .condition-card h2 { font-size: 1.1rem; font-weight: 750; }
 .condition-close { width: 2rem; height: 2rem; border: 1px solid rgb(255 255 255 / 25%); border-radius: 0.5rem; font-size: 1.25rem; }
 .condition-card form, .condition-card label { display: grid; min-width: 0; gap: 0.3rem; }
@@ -215,8 +217,8 @@ body {
 .condition-primary:disabled { opacity: 0.55; }
 @media (max-width: 640px) {
   .condition-overlay { top: auto; right: max(0.5rem, env(safe-area-inset-right)); bottom: max(0.5rem, env(safe-area-inset-bottom)); left: max(0.5rem, env(safe-area-inset-left)); width: auto; max-width: 100%; height: min(78dvh, 43rem); max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 1rem); }
-  .condition-card { padding: 0 0.85rem 0.85rem; }
-  .condition-heading { position: sticky; z-index: 1; top: 0; margin: 0 -0.85rem 0.55rem; padding: 0.85rem; background: rgb(20 29 30 / 97%); }
+  .condition-card { padding: 0.85rem; }
+  .condition-card input[type="datetime-local"] { min-width: 0; max-width: 100%; font-size: 16px; }
   .report-instruction { top: 8.4rem; }
 }
 .map-about-link:focus-visible, .about-page a:focus-visible { outline: 3px solid #1682a0; outline-offset: 3px; border-radius: 2px; }
