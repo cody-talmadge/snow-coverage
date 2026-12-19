@@ -30,6 +30,10 @@ type SnowLayerRef = {
 export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTileStatus }: MapViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const requestedSnowUrlRef = useRef(snowTileUrl);
+  const requestedNextSnowUrlRef = useRef(nextSnowTileUrl);
+  requestedSnowUrlRef.current = snowTileUrl;
+  requestedNextSnowUrlRef.current = nextSnowTileUrl;
   const activeSnowRef = useRef<SnowLayerRef | null>(null);
   const pendingSnowRef = useRef<SnowLayerRef | null>(null);
   const preloadedSnowRef = useRef<SnowLayerRef | null>(null);
@@ -71,6 +75,11 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
 
     const activatePendingSnow = () => {
       const pending = pendingSnowRef.current;
+      if (pending && pending.url !== requestedSnowUrlRef.current) {
+        removeSnowLayer(map, pending);
+        pendingSnowRef.current = null;
+        return;
+      }
       if (!pending || !map.isSourceLoaded(pending.sourceId) || !map.getLayer(pending.layerId)) {
         return;
       }
@@ -127,12 +136,14 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
+      const active = activeSnowRef.current;
       if (sourceEvent.sourceId === pendingSnowRef.current?.sourceId && sourceEvent.isSourceLoaded) {
         activatePendingSnow();
       }
       if (
         !pendingSnowRef.current &&
-        sourceEvent.sourceId === activeSnowRef.current?.sourceId &&
+        active && sourceEvent.sourceId === active.sourceId &&
+        active.url === requestedSnowUrlRef.current &&
         sourceEvent.isSourceLoaded && !failedSourcesRef.current.has(sourceEvent.sourceId)
       ) {
         onTileStatus?.("loaded");
@@ -142,7 +153,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       // Wait for the replacement's visible tiles to finish loading before swapping.
       activatePendingSnow();
       const active = activeSnowRef.current;
-      if (active && !failedSourcesRef.current.has(active.sourceId) && map.isSourceLoaded(active.sourceId)) {
+      if (
+        !pendingSnowRef.current && active?.url === requestedSnowUrlRef.current &&
+        !failedSourcesRef.current.has(active.sourceId) && map.isSourceLoaded(active.sourceId)
+      ) {
         onTileStatus?.("loaded");
       }
     });
@@ -150,11 +164,14 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       const sourceId = (event as { sourceId?: string }).sourceId;
       if (sourceId) failedSourcesRef.current.add(sourceId);
       const pending = pendingSnowRef.current;
+      const active = activeSnowRef.current;
       if (pending && sourceId === pending.sourceId) {
         removeSnowLayer(map, pending);
         pendingSnowRef.current = null;
-        onTileStatus?.("error");
-      } else if (sourceId === activeSnowRef.current?.sourceId) {
+        if (pending.url === requestedSnowUrlRef.current) onTileStatus?.("error");
+      } else if (
+        !pending && active && sourceId === active.sourceId && active.url === requestedSnowUrlRef.current
+      ) {
         onTileStatus?.("error");
       } else if (preloadedSnowRef.current && sourceId === preloadedSnowRef.current.sourceId) {
         removeSnowLayer(map, preloadedSnowRef.current);
@@ -241,7 +258,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
 
     let cancelled = false;
     const updateLayer = () => {
-      if (cancelled) return;
+      if (cancelled || requestedSnowUrlRef.current !== snowTileUrl) return;
 
       if (pendingSnowRef.current) {
         removeSnowLayer(map, pendingSnowRef.current);
@@ -327,7 +344,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     if (!map) return;
     let cancelled = false;
     const preload = () => {
-      if (cancelled) return;
+      if (
+        cancelled || requestedSnowUrlRef.current !== snowTileUrl ||
+        requestedNextSnowUrlRef.current !== nextSnowTileUrl
+      ) return;
       const existing = preloadedSnowRef.current;
       if (existing?.url === nextSnowTileUrl) return;
       if (existing) removeSnowLayer(map, existing);
