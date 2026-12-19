@@ -27,9 +27,14 @@ export function About() {
         <p>Coverage is limited to the Mt. Hood pilot area; a transparent or missing layer does not establish that a place is snow-free.</p>
       </section>
       <section>
+        <h2>How do I report conditions?</h2>
+        <p>Choose “Report conditions” on the map and select the place where you saw the snow. You can also click a map point, inspect its estimate, and choose “Report conditions here.” Adjust the pin or choose “Use my location” if you want the browser to request your device location. You can report a place different from your current location.</p>
+        <p>Enter when you observed the conditions in Pacific time, then choose the snow coverage. Depth, surface type, and notes are optional. Reports are private to the site owner and used to evaluate the snow model; they are not shown as public map markers. We store the location you report and the condition details, but don’t ask for your name or email. Device location is requested only when you choose “Use my location.”</p>
+      </section>
+      <section>
         <h2>Feedback and project details</h2>
         <p>Share feedback or report an issue through <a href={`${repo}/issues`}>GitHub issues</a>, or visit the <a href={repo}>project repository</a> for the model notes and source code. Issues are public, so avoid posting private information.</p>
-        <p>The map can request your device location when you choose “Locate me.” Map and inspection requests reach the services used to provide them. The project does not currently provide an in-app feedback or reporting form; provider logs and any externally configured analytics are outside what this repository establishes.</p>
+        <p>The map can request your device location when you choose “Locate me.” Map and inspection requests reach the services used to provide them. Condition reports are handled separately from public GitHub issues.</p>
       </section>
       <a className="about-back" href={`/${window.location.search}${window.location.hash}`}>← Back to the map</a>
     </div>

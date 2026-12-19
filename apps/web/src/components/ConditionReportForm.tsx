@@ -66,7 +66,7 @@ export function ConditionReportForm({ location, onLocationChange, onAdjust, onCl
       <label>Approximate snow depth <span>(optional, inches)</span><input type="number" min="0" max="1000" step="0.5" inputMode="decimal" value={depth} onChange={(event) => { setDepth(event.target.value); setSubmissionId(""); }} /></label>
       <label>Surface type <span>(optional)</span><select value={surface} onChange={(event) => { setSurface(event.target.value); setSubmissionId(""); }}><option value="">Choose a surface</option>{surfaces.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Notes <span>(optional, up to 500 characters)</span><textarea maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setSubmissionId(""); }} /></label>
-      <p className="condition-privacy">Private to the site owner. We store your location and report to evaluate the snow model. No name or email is collected.</p>
+      <p className="condition-privacy">We store your reported location and condition details so the site owner can evaluate the snow model. Reports are private to the site owner. We don’t ask for your name or email. Device location is requested only if you choose “Use my location.”</p>
       {message ? <p className="condition-error" role="alert">{message}</p> : null}
       <button className="condition-primary" type="submit" disabled={busy || !snowCoverage || !locationSupported}>{busy ? "Submitting…" : "Submit report"}</button>
     </form>
