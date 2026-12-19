@@ -67,6 +67,12 @@ body {
 .location-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
 .location-control-icon { position: absolute; inset: 0; display: block; width: 20px; height: 20px; margin: auto; color: white; }
 .location-message { max-width: 20rem; padding: 0.65rem 0.75rem; font-size: 0.75rem; line-height: 1.4; }
+.share-control-button { position: relative; display: block; padding: 0; }
+.share-control-button:hover { background: rgb(255 255 255 / 12%); }
+.share-control-button:focus-visible { outline: 2px solid #9bd8ea; outline-offset: -2px; }
+.share-control-icon { position: absolute; inset: 0; display: block; width: 18px; height: 18px; margin: auto; color: white; }
+.share-message { margin: 0; padding: 0.65rem 0.8rem; border: 1px solid rgb(255 255 255 / 16%); border-radius: 0.75rem; background: rgb(20 29 30 / 95%); color: white; font-size: 0.8rem; line-height: 1.3; box-shadow: 0 8px 24px rgb(0 0 0 / 22%); pointer-events: none; animation: share-message-fade 3s ease forwards; }
+@keyframes share-message-fade { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
 
 .snow-legend {
   margin-top: 0.7rem;
@@ -164,6 +170,7 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+  .share-message { animation: none; }
 }
 
 .map-about-link { display: inline-block; margin-top: 0.4rem; color: #a9e4f4; font-size: 0.75rem; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }

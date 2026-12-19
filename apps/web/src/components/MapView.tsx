@@ -39,6 +39,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const locateMeRef = useRef<() => void>(() => {});
   const dismissLocationMessageRef = useRef<() => void>(() => {});
   const [locationMessage, setLocationMessage] = useState("");
+  const [shareMessage, setShareMessage] = useState("");
 
   useEffect(() => {
     if (!locationMessage) return;
@@ -46,6 +47,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     const timeout = window.setTimeout(() => setLocationMessage(""), 15_000);
     return () => window.clearTimeout(timeout);
   }, [locationMessage]);
+
+  useEffect(() => {
+    if (!shareMessage) return;
+    const timeout = window.setTimeout(() => setShareMessage(""), 3_000);
+    return () => window.clearTimeout(timeout);
+  }, [shareMessage]);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -96,6 +103,27 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       onRemove() {}
     };
     map.addControl(locationControl, "top-right");
+    const shareControl: maplibregl.IControl = {
+      onAdd() {
+        const container = document.createElement("div");
+        container.className = "maplibregl-ctrl maplibregl-ctrl-group";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "share-control-button";
+        button.setAttribute("aria-label", "Copy link to this map location");
+        button.setAttribute("title", "Copy link to this map location");
+        button.innerHTML = '<svg class="share-control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.07 0l3-3A5 5 0 0 0 13 2.93l-1.72 1.72M14 11a5 5 0 0 0-7.07 0l-3 3A5 5 0 0 0 11 21.07l1.72-1.72" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        button.addEventListener("click", () => {
+          void copyCurrentUrlToClipboard().then((copied) => {
+            setShareMessage(copied ? "Link copied" : "Could not copy link");
+          });
+        });
+        container.appendChild(button);
+        return container;
+      },
+      onRemove() {}
+    };
+    map.addControl(shareControl, "top-right");
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
@@ -325,7 +353,35 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   return <div className="relative h-full w-full">
     <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
     {locationMessage ? <p className="location-message absolute left-1/2 top-1/2 z-10 w-max max-w-[min(20rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2" role="status">{locationMessage}</p> : null}
+    {shareMessage ? <p className="share-message absolute left-1/2 top-4 z-20 -translate-x-1/2" role="status" aria-live="polite">{shareMessage}</p> : null}
   </div>;
+}
+
+async function copyCurrentUrlToClipboard(): Promise<boolean> {
+  const url = window.location.href;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      return true;
+    }
+  } catch {
+    // Fall through to the textarea copy path for browsers that reject Clipboard API access.
+  }
+
+  const textarea = document.createElement("textarea");
+  textarea.value = url;
+  textarea.setAttribute("readonly", "");
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    textarea.remove();
+  }
 }
 
 function showInspectionPoint(map: maplibregl.Map, lat: number, lon: number) {
