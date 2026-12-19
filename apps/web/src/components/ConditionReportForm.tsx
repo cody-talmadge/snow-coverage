@@ -4,12 +4,12 @@ import { getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePos
 import { isSupportedReportLocation, pacificDateTimeValue, pacificToIso } from "../lib/conditionReports";
 
 export type ReportLocation = { lat: number; lon: number };
-type Props = { location: ReportLocation; onLocationChange: (location: ReportLocation) => void; onAdjust: () => void; onClose: () => void };
+type Props = { location: ReportLocation; onLocationChange: (location: ReportLocation) => void; onClose: () => void };
 
 const coverage = [["bare_ground", "Bare ground"], ["patchy_snow", "Patchy snow"], ["mostly_snow_covered", "Mostly snow covered"], ["fully_snow_covered", "Fully snow covered"]];
 const surfaces = [["natural_terrain", "Natural terrain"], ["trail", "Trail"], ["forest_road", "Forest road"], ["plowed_road", "Plowed road"], ["groomed_trail", "Groomed trail"], ["other", "Other"]];
 
-export function ConditionReportForm({ location, onLocationChange, onAdjust, onClose }: Props) {
+export function ConditionReportForm({ location, onLocationChange, onClose }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [observedAt, setObservedAt] = useState(() => pacificDateTimeValue());
   const [snowCoverage, setSnowCoverage] = useState("");
@@ -60,7 +60,7 @@ export function ConditionReportForm({ location, onLocationChange, onAdjust, onCl
   return <section className="condition-card" role="dialog" aria-modal="true" aria-labelledby="condition-title" onKeyDown={handleKeyDown}>
     <div className="condition-heading"><h2 ref={headingRef} id="condition-title" tabIndex={-1}>Report conditions</h2><button type="button" className="condition-close" onClick={onClose} aria-label="Close report form">×</button></div>
     <form onSubmit={submit}>
-      <div className="condition-location"><p aria-live="polite">{readyLocation}</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the Mt. Hood reporting area. Adjust the pin to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={onAdjust}>Adjust on map</button><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
+      <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the Mt. Hood reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
       <label>When did you observe these conditions? <span>(Pacific time)</span><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></label>
       <fieldset><legend>Snow coverage <span>(required)</span></legend><div className="condition-choices">{coverage.map(([value, label]) => <label key={value}><input required type="radio" name="coverage" value={value} checked={snowCoverage === value} onChange={() => { setSnowCoverage(value); setSubmissionId(""); }} />{label}</label>)}</div></fieldset>
       <label>Approximate snow depth <span>(optional, inches)</span><input type="number" min="0" max="1000" step="0.5" inputMode="decimal" value={depth} onChange={(event) => { setDepth(event.target.value); setSubmissionId(""); }} /></label>

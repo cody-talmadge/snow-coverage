@@ -218,8 +218,8 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     const map = mapRef.current;
     if (!map) return;
     showInspectionPoint(map, reportLocation.lat, reportLocation.lon);
-    if (!reportSelection) map.flyTo({ center: [reportLocation.lon, reportLocation.lat], zoom: Math.max(map.getZoom(), 11) });
-  }, [reportLocation, reportSelection]);
+    map.flyTo({ center: [reportLocation.lon, reportLocation.lat], zoom: Math.max(map.getZoom(), 11) });
+  }, [reportLocation]);
 
   const locateMe = () => {
     setLocationMessage("Finding your location…");

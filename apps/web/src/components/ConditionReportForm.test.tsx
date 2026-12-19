@@ -8,7 +8,7 @@ describe("condition report form", () => {
 
   it("defaults to the actual current Pacific time", () => {
     const expected = pacificDateTimeValue(new Date());
-    render(<ConditionReportForm location={{ lat: 45.5, lon: -121.8 }} onLocationChange={() => {}} onAdjust={() => {}} onClose={() => {}} />);
+    render(<ConditionReportForm location={{ lat: 45.5, lon: -121.8 }} onLocationChange={() => {}} onClose={() => {}} />);
     expect(screen.getByLabelText(/When did you observe/)).toHaveValue(expected);
   });
 
@@ -18,7 +18,7 @@ describe("condition report form", () => {
 
   it("requires snow coverage and submits optional fields with a selected point", async () => {
     const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ status: "submitted" }), { status: 200 }));
-    render(<ConditionReportForm location={{ lat: 45.5, lon: -121.8 }} onLocationChange={() => {}} onAdjust={() => {}} onClose={() => {}} />);
+    render(<ConditionReportForm location={{ lat: 45.5, lon: -121.8 }} onLocationChange={() => {}} onClose={() => {}} />);
     expect(screen.getByRole("button", { name: "Submit report" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText("Patchy snow"));
     fireEvent.change(screen.getByLabelText(/Approximate snow depth/), { target: { value: "8" } });

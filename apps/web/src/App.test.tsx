@@ -191,6 +191,19 @@ describe("App", () => {
     expect(screen.getByText("Selected location 45.31000, -121.72000")).toBeInTheDocument();
   });
 
+  it("uses the last map-selected location when reporting starts", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/inspect?")) return { ok: true, json: async () => ({ lat: 45.35, lon: -121.75, modelVersion: "test", runTimestamp: "2026-12-19T00:00:00Z", snowDepthIn: 3, terrain: { elevationM: 1000 } }) };
+      return { ok: true, json: async () => url.endsWith("/api/forecast/latest") ? { available: false, snapshots: [] } : { region: "Mt. Hood", modelVersion: "test", runTimestamp: null, sources: [] } };
+    }));
+    render(<App />);
+    act(() => mapEvents.click({ lngLat: { lat: 45.35, lng: -121.75 } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
+    expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
+    expect(screen.getByText("Selected location 45.35000, -121.75000")).toBeInTheDocument();
+  });
+
   it("starts and cancels map selection, and opens a report at the next map click", async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
@@ -204,12 +217,10 @@ describe("App", () => {
     expect(screen.getByText("Selected location 45.40000, -121.81000")).toBeInTheDocument();
   });
 
-  it("lets a reporter adjust the selected point on the map", async () => {
+  it("updates the report location when the reporter clicks another map point", async () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
     act(() => mapEvents.click({ lngLat: { lat: 45.4, lng: -121.81 } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Adjust on map" }));
-    expect(screen.getByText("Tap the map to adjust your report location.")).toBeInTheDocument();
     act(() => mapEvents.click({ lngLat: { lat: 45.47, lng: -121.89 } }));
     expect(screen.getByText("Selected location 45.47000, -121.89000")).toBeInTheDocument();
     expect(flyTo).toHaveBeenCalled();
