@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { API_BASE_URL } from "../lib/config";
 import { getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
-import { isSupportedReportLocation, pacificDateTimeValue, pacificToIso } from "../lib/conditionReports";
+import { isSupportedReportLocation, localDateTimeToIso, localDateTimeValue } from "../lib/conditionReports";
 
 export type ReportLocation = { lat: number; lon: number };
 type Props = { location: ReportLocation; onLocationChange: (location: ReportLocation) => void; onClose: () => void };
@@ -11,7 +11,7 @@ const surfaces = [["natural_terrain", "Natural terrain"], ["trail", "Trail"], ["
 
 export function ConditionReportForm({ location, onLocationChange, onClose }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [observedAt, setObservedAt] = useState(() => pacificDateTimeValue());
+  const [observedAt, setObservedAt] = useState(() => localDateTimeValue());
   const [snowCoverage, setSnowCoverage] = useState("");
   const [depth, setDepth] = useState("");
   const [surface, setSurface] = useState("");
@@ -61,7 +61,7 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
     const key = submissionId || crypto.randomUUID(); if (!submissionId) setSubmissionId(key);
     try {
       const response = await fetch(`${API_BASE_URL}/api/conditions`, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key }, body: JSON.stringify({
-        submission_id: key, lat: location.lat, lon: location.lon, observed_at: pacificToIso(observedAt), snow_coverage: snowCoverage,
+        submission_id: key, lat: location.lat, lon: location.lon, observed_at: localDateTimeToIso(observedAt), snow_coverage: snowCoverage,
         depth_in: depth === "" ? null : Number(depth), surface_type: surface || null, notes: notes || null
       }) });
       if (!response.ok) { const body = await response.json().catch(() => ({})); const detail = Array.isArray(body.detail) ? body.detail.map((item: { msg?: string }) => item.msg).filter(Boolean).join(" ") : body.detail; throw new Error(detail || "Report could not be submitted. Please try again."); }
@@ -77,12 +77,11 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
     <div className="condition-scroll">
     <form onSubmit={submit}>
       <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the Mt. Hood reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
-      <label>When did you observe these conditions? <span>(Pacific time)</span><div className="condition-observed-control"><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></div></label>
+      <label>When did you observe these conditions?<div className="condition-observed-control"><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></div></label>
       <fieldset><legend>Snow coverage <span>(required)</span></legend><div className="condition-choices">{coverage.map(([value, label]) => <label key={value}><input required type="radio" name="coverage" value={value} checked={snowCoverage === value} onChange={() => { setSnowCoverage(value); setSubmissionId(""); }} />{label}</label>)}</div></fieldset>
       <label>Approximate snow depth <span>(optional, inches)</span><input type="number" min="0" max="1000" step="0.5" inputMode="decimal" value={depth} onChange={(event) => { setDepth(event.target.value); setSubmissionId(""); }} /></label>
       <label>Surface type <span>(optional)</span><select value={surface} onChange={(event) => { setSurface(event.target.value); setSubmissionId(""); }}><option value="">Choose a surface</option>{surfaces.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label>Notes <span>(optional, up to 500 characters)</span><textarea maxLength={500} rows={2} value={notes} onChange={(event) => { setNotes(event.target.value); setSubmissionId(""); }} /></label>
-      <p className="condition-privacy">We store your reported location and condition details so the site owner can evaluate the snow model. Reports are private to the site owner. We don’t ask for your name or email. Device location is requested only if you choose “Use my location.”</p>
       {message ? <p className="condition-error" role="alert">{message}</p> : null}
       <button className="condition-primary" type="submit" disabled={busy || !snowCoverage || !locationSupported}>{busy ? "Submitting…" : "Submit report"}</button>
     </form>

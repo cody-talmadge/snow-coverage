@@ -213,7 +213,6 @@ body {
 .condition-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }
 .condition-choices label { display: flex; align-items: center; gap: 0.4rem; padding: 0.35rem; border-radius: 0.45rem; background: rgb(255 255 255 / 7%); font-size: 0.75rem; }
 .condition-choices input { accent-color: #73cfe4; }
-.condition-privacy { color: #bdceca; font-size: 0.69rem; line-height: 1.4; }
 .condition-error { color: #ffd1bd; font-size: 0.75rem; }
 .condition-primary { width: 100%; border: 0; }
 .condition-primary:disabled { opacity: 0.55; }
