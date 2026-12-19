@@ -23,10 +23,10 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose, onReport }:
   const loading = state === "loading" || (state === "ready" && !inspect);
   const depth = state === "ready" && inspect
     ? formatDepthInches(value)
-    : loading ? "Loading…"
+    : loading ? "Loading"
       : state === "outside" ? "Outside coverage"
         : state === "error" ? "Could not load" : "Unavailable";
-  const elevation = state === "ready" && inspect ? formatFeet(inspect.terrain.elevationM) : loading ? "Loading…" : "Unavailable";
+  const elevation = state === "ready" && inspect ? formatFeet(inspect.terrain.elevationM) : loading ? "Loading" : "Unavailable";
 
   return (
     <section className="snow-inspect-popup" role="region" aria-label="Point inspection" onKeyDown={handleKeyDown}>
