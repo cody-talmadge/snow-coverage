@@ -182,13 +182,15 @@ function MapApp() {
   const snowTileUrl = clockSelection.allFuture
     ? baselineLayer ? withPublicationVersion(absoluteApiUrl(baselineLayer.tileUrl), metadata?.runTimestamp) : null
     : selectedSnapshot?.step === 0
-    ? currentTileUrl
+    ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp) ?? currentTileUrl
     : selectedSnapshot
       ? withPublicationVersion(absoluteApiUrl(selectedSnapshot.tileUrl), forecast?.currentRunTimestamp)
       : currentTileUrl;
   const nextSnapshot = usableSnapshots[selectedIndex + 1];
   const nextSnowTileUrl = nextSnapshot
-    ? nextSnapshot.step === 0 ? currentTileUrl : withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
+    ? nextSnapshot.step === 0
+      ? withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp) ?? currentTileUrl
+      : withPublicationVersion(absoluteApiUrl(nextSnapshot.tileUrl), forecast?.currentRunTimestamp)
     : null;
   const onTileStatus = useCallback((status: "loading" | "loaded" | "error") => setTileStatus(status), []);
 
