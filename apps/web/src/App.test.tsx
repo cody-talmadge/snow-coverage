@@ -195,7 +195,7 @@ describe("App", () => {
     expect(forecastSourceCalls()).toBe(1);
     expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/6:00 PM PST/));
     fireEvent.click(screen.getByRole("button", { name: /Show.*6:00 AM PST/ }));
-    expect(forecastSourceCalls()).toBe(1);
+    expect(forecastSourceCalls()).toBe(2);
     expect(slider).toHaveAttribute("aria-valuetext", expect.stringMatching(/Forecast.*6:00 AM PST/));
     fireEvent.click(screen.getByRole("button", { name: /Show.*6:00 PM PST/ }));
     expect(slider).toHaveValue("0");

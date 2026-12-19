@@ -5,6 +5,7 @@ const mapState = vi.hoisted(() => ({
   events: {} as Record<string, (event?: unknown) => void>,
   loadedSources: new Set<string>(),
   layers: new Set<string>(),
+  removedSources: new Set<string>(),
   sources: [] as Array<{ sourceId: string; tiles: string[] }>,
   addSource: vi.fn(),
   addLayer: vi.fn(),
@@ -24,14 +25,17 @@ vi.mock("maplibre-gl", () => ({
         mapState.addLayer(layer);
       },
       getLayer: (layerId: string) => mapState.layers.has(layerId),
-      getSource: () => undefined,
+      getSource: (sourceId: string) => mapState.sources.some((source) => source.sourceId === sourceId),
       isStyleLoaded: () => true,
       isSourceLoaded: (sourceId: string) => mapState.loadedSources.has(sourceId),
       on: (event: string, callback: (event?: unknown) => void) => { mapState.events[event] = callback; },
       once: vi.fn(),
       remove: vi.fn(),
       removeLayer: (layerId: string) => { mapState.layers.delete(layerId); },
-      removeSource: vi.fn(),
+      removeSource: (sourceId: string) => {
+        mapState.removedSources.add(sourceId);
+        mapState.sources = mapState.sources.filter((source) => source.sourceId !== sourceId);
+      },
       setPaintProperty: mapState.setPaintProperty
     })),
     NavigationControl: vi.fn(),
@@ -46,6 +50,7 @@ describe("MapView frame switching", () => {
     mapState.events = {};
     mapState.loadedSources.clear();
     mapState.layers.clear();
+    mapState.removedSources.clear();
     mapState.sources = [];
     mapState.addSource.mockClear();
     mapState.addLayer.mockClear();
@@ -54,7 +59,7 @@ describe("MapView frame switching", () => {
 
   afterEach(cleanup);
 
-  it("does not report the old frame loaded while a replacement is pending", () => {
+  it("removes the previous frame and ignores its late load event after selection changes", () => {
     const onTileStatus = vi.fn();
     const onInspect = vi.fn();
     const onHover = vi.fn();
@@ -70,9 +75,19 @@ describe("MapView frame switching", () => {
       <MapView snowTileUrl="frame-b" nextSnowTileUrl={null} onInspect={onInspect} onHover={onHover} onTileStatus={onTileStatus} />
     );
     expect(onTileStatus).toHaveBeenLastCalledWith("loading");
+    expect(mapState.removedSources).toContain(firstSourceId);
 
-    act(() => mapState.events.idle?.());
+    act(() => {
+      mapState.events.sourcedata?.({ sourceId: firstSourceId, isSourceLoaded: true });
+      mapState.events.idle?.();
+    });
 
     expect(onTileStatus).toHaveBeenLastCalledWith("loading");
+
+    const selectedSourceId = mapState.sources.at(-1)?.sourceId;
+    expect(selectedSourceId).toBeDefined();
+    mapState.loadedSources.add(selectedSourceId!);
+    act(() => mapState.events.sourcedata?.({ sourceId: selectedSourceId, isSourceLoaded: true }));
+    expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
   });
 });

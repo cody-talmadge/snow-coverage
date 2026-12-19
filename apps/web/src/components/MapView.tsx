@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { getMapStyle } from "../lib/mapStyle";
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
@@ -32,6 +32,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const mapRef = useRef<maplibregl.Map | null>(null);
   const requestedSnowUrlRef = useRef(snowTileUrl);
   const requestedNextSnowUrlRef = useRef(nextSnowTileUrl);
+  const appliedSnowUrlRef = useRef(snowTileUrl);
   requestedSnowUrlRef.current = snowTileUrl;
   requestedNextSnowUrlRef.current = nextSnowTileUrl;
   const activeSnowRef = useRef<SnowLayerRef | null>(null);
@@ -44,6 +45,24 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const dismissLocationMessageRef = useRef<() => void>(() => {});
   const [locationMessage, setLocationMessage] = useState("");
   const [shareMessage, setShareMessage] = useState("");
+
+  useLayoutEffect(() => {
+    if (appliedSnowUrlRef.current === snowTileUrl) return;
+    appliedSnowUrlRef.current = snowTileUrl;
+
+    const map = mapRef.current;
+    const oldLayers = [activeSnowRef.current, pendingSnowRef.current, preloadedSnowRef.current];
+    if (map) {
+      for (const layer of new Set(oldLayers.filter((item): item is SnowLayerRef => item !== null))) {
+        removeSnowLayer(map, layer);
+        failedSourcesRef.current.delete(layer.sourceId);
+      }
+    }
+    activeSnowRef.current = null;
+    pendingSnowRef.current = null;
+    preloadedSnowRef.current = null;
+    onTileStatus?.(snowTileUrl ? "loading" : "loaded");
+  }, [snowTileUrl, onTileStatus]);
 
   useEffect(() => {
     if (!locationMessage) return;
