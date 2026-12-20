@@ -9,6 +9,12 @@ variable "region" {
   default     = "us-west1"
 }
 
+variable "firestore_location" {
+  description = "Firestore database location; must be selected before first apply because it cannot be changed later."
+  type        = string
+  default     = "us-west1"
+}
+
 variable "name_prefix" {
   description = "Short unique prefix for beta resources."
   type        = string

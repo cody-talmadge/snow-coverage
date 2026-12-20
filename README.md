@@ -16,6 +16,8 @@ The [About & FAQ page](https://snow-coverage-beta.pages.dev/about) explains the 
 
 The map covers the Mt. Hood pilot area, not every route or road. It does not model road maintenance, plowing, grooming, or closures. Check current conditions and official road, trail, weather, and avalanche information before heading out.
 
+Use **Report conditions** on the map to submit a private field observation. Reports are visible to the site owner in the protected Admin panel. See [condition reports and deployment](docs/condition-reports.md) for privacy, storage, cost assumptions, and setup.
+
 ## Architecture
 
 ```mermaid

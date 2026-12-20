@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AdminPreviewMap } from "./AdminPreviewMap";
 import { adminApi, type AdminJob, type AdminOverview, type ForecastConfig, type ModelConfig } from "../lib/admin";
+import { API_BASE_URL } from "../lib/config";
+
+type ConditionReport = { report_id: string; lat: number; lon: number; observed_at: string; snow_coverage: string; depth_in: number | null; surface_type: string | null; notes: string | null; review_status: string; model_context: Record<string, unknown> };
 
 const currentFields = [
   { key: "binary_threshold", label: "Snow classification threshold", unit: "probability", min: 0, max: 1, step: 0.01 },
@@ -41,6 +44,10 @@ export function AdminConsole() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [previewEnabled, setPreviewEnabled] = useState(false);
   const [previewPoint, setPreviewPoint] = useState<Record<string, unknown> | null>(null);
+  const [reports, setReports] = useState<ConditionReport[]>([]);
+  const [reportStatus, setReportStatus] = useState("");
+  const [reportStart, setReportStart] = useState("");
+  const [reportEnd, setReportEnd] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -83,6 +90,29 @@ export function AdminConsole() {
       .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Unable to load admin data"))
       .finally(() => setLoading(false));
   }, [open, authenticated, refreshAdminData]);
+
+  const loadReports = useCallback(async () => {
+    const params = new URLSearchParams();
+    if (reportStart) params.set("start", new Date(`${reportStart}T00:00:00-08:00`).toISOString());
+    if (reportEnd) params.set("end", new Date(`${reportEnd}T23:59:59-08:00`).toISOString());
+    if (reportStatus) params.set("review_status", reportStatus);
+    const response = await fetch(`${API_BASE_URL}/api/admin/condition-reports?${params}`, { credentials: "include" });
+    if (!response.ok) throw new Error("Could not load condition reports");
+    setReports((await response.json()).reports);
+  }, [reportStart, reportEnd, reportStatus]);
+
+  useEffect(() => { if (open && authenticated) loadReports().catch(() => undefined); }, [open, authenticated, loadReports]);
+
+  async function updateReportStatus(reportId: string, status: string) {
+    const response = await fetch(`${API_BASE_URL}/api/admin/condition-reports/${reportId}?review_status=${encodeURIComponent(status)}`, { method: "PATCH", credentials: "include" });
+    if (!response.ok) throw new Error("Could not update report review status");
+    await loadReports();
+  }
+
+  const reportQuery = new URLSearchParams();
+  if (reportStart) reportQuery.set("start", new Date(`${reportStart}T00:00:00-08:00`).toISOString());
+  if (reportEnd) reportQuery.set("end", new Date(`${reportEnd}T23:59:59-08:00`).toISOString());
+  if (reportStatus) reportQuery.set("review_status", reportStatus);
 
   useEffect(() => {
     if (!open || !authenticated || !jobs.some((job) => job.status === "queued" || job.status === "running")) return;
@@ -249,6 +279,12 @@ export function AdminConsole() {
           {feedback ? <p role="status" className="mt-3 rounded bg-green-50 p-2 text-sm text-green-900">{feedback}</p> : null}
           {authenticated ? loading ? <p className="mt-4 text-sm text-moraine">Loading admin data…</p> : (
             <div className="mt-4 space-y-6">
+              <section className="space-y-3 border-t border-stone-200 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-pine">Private condition reports ({reports.length})</h3><a className="rounded border border-pine px-3 py-2 text-xs font-semibold text-pine" href={`${API_BASE_URL}/api/admin/condition-reports.csv?${reportQuery}`} target="_blank" rel="noreferrer">Export CSV</a></div>
+                <div className="grid grid-cols-3 gap-2"><label className="text-xs">From<input className="mt-1 w-full rounded border p-1.5" type="date" value={reportStart} onChange={(event) => setReportStart(event.target.value)} /></label><label className="text-xs">Through<input className="mt-1 w-full rounded border p-1.5" type="date" value={reportEnd} onChange={(event) => setReportEnd(event.target.value)} /></label><label className="text-xs">Review status<select className="mt-1 w-full rounded border p-1.5" value={reportStatus} onChange={(event) => setReportStatus(event.target.value)}><option value="">All</option><option value="new">New</option><option value="reviewed">Reviewed</option><option value="excluded">Excluded</option></select></label></div>
+                {reports.map((report) => <article key={report.report_id} className="rounded border border-stone-200 p-3 text-xs"><div className="flex justify-between gap-2"><strong>{report.snow_coverage.replace(/_/g, " ")}</strong><span>{new Date(report.observed_at).toLocaleString("en-US", { timeZone: "America/Los_Angeles", timeZoneName: "short" })}</span></div><p className="mt-1">{report.lat.toFixed(5)}, {report.lon.toFixed(5)}{report.depth_in !== null ? ` · ${report.depth_in} in` : ""}{report.surface_type ? ` · ${report.surface_type.replace(/_/g, " ")}` : ""}</p>{report.notes ? <p className="mt-1">{report.notes}</p> : null}<details className="mt-1"><summary>Model comparison</summary><pre className="mt-1 whitespace-pre-wrap">{JSON.stringify(report.model_context, null, 2)}</pre></details><label className="mt-2 block">Review<select className="ml-2 rounded border p-1" value={report.review_status} onChange={(event) => updateReportStatus(report.report_id, event.target.value).catch((cause) => setError(cause.message))}><option value="new">New</option><option value="reviewed">Reviewed</option><option value="excluded">Excluded</option></select></label></article>)}
+                {reports.length === 0 ? <p className="text-xs text-moraine">No reports match these filters.</p> : null}
+              </section>
               <RunHistory overview={overview} />
               {config ? <form onSubmit={saveCurrent} className="space-y-3 border-t border-stone-200 pt-4">
                 <div className="flex items-baseline justify-between"><h3 className="text-sm font-semibold text-pine">Current snow config</h3><span className="text-xs text-moraine">{config.version}</span></div>

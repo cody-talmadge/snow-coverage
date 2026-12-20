@@ -5,6 +5,7 @@ from fastapi import FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from snow_melt_api.admin import router as admin_router
+from snow_melt_api.conditions import router as conditions_router
 from snow_melt_api.config import get_allowed_origin_regex, get_allowed_origins, get_data_root
 from snow_melt_api.debug_layers import (
     available_layers,
@@ -30,11 +31,12 @@ app.add_middleware(
     allow_origins=get_allowed_origins(),
     allow_origin_regex=get_allowed_origin_regex(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "OPTIONS"],
     allow_headers=["*"],
 )
 
 app.include_router(admin_router)
+app.include_router(conditions_router)
 
 
 @app.get("/health")

@@ -16,6 +16,9 @@ describe("About navigation", () => {
       expect(link).toHaveAttribute("href", "/?example=1#10/45.3735/-121.6959");
     }
     expect(screen.getByRole("link", { name: "GitHub issues" })).toHaveAttribute("href", "https://github.com/cody-talmadge/snow-coverage/issues");
+    expect(screen.getByRole("heading", { name: "How do I report conditions?" })).toBeInTheDocument();
+    expect(screen.getByText(/Reports are private to the site owner/)).toBeInTheDocument();
+    expect(screen.queryByText(/does not currently provide an in-app feedback or reporting form/)).not.toBeInTheDocument();
   });
 
   it("supports the trailing-slash URL and keyboard focus", () => {

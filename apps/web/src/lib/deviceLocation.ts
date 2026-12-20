@@ -8,11 +8,11 @@ export function requestDevicePosition(geolocation: Geolocation | undefined): Pro
 }
 
 export function getLocationFailureMessage(error: GeolocationPositionError | Error): string {
-  if (error.message === "unsupported") return "Your browser does not support location. You can still move the map and adjust the inspection pin manually.";
+  if (error.message === "unsupported") return "Your browser does not support location. You can select or adjust the pin manually on the map.";
   const code = "code" in error ? error.code : 2;
-  if (code === 1) return "Location permission was denied. Allow location in your browser settings, or move the map and adjust the inspection pin manually.";
-  if (code === 3) return "Location timed out. Try again where you have a clearer signal, or move the map and adjust the inspection pin manually.";
-  return "Could not get your location. Check device location settings, or move the map and adjust the inspection pin manually.";
+  if (code === 1) return "Location permission was denied. Allow location in your browser settings, or select the pin manually on the map.";
+  if (code === 3) return "Location timed out. Try again where you have a clearer signal, or select the pin manually on the map.";
+  return "Could not get your location. Check device location settings, or select the pin manually on the map.";
 }
 
 export function getLocationAccuracyMessage(accuracy: number): string {
