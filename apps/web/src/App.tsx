@@ -245,6 +245,11 @@ function MapApp() {
     setReportLocation(point);
     setReportMode(false);
   }, []);
+  const beginReport = (point: ReportLocation | null = selectedMapPoint) => {
+    setInspectLocation(null);
+    setReportLocation(point);
+    setReportMode(!point);
+  };
 
   useEffect(() => {
     if (!inspectLocation) return;
@@ -328,22 +333,18 @@ function MapApp() {
           <img src="/favicon.svg" alt="" width="48" height="48" />
         </a>
       </header>
-      <button className="report-start absolute left-3 top-[4.5rem] z-10 sm:left-5" type="button" onClick={() => {
-        setInspectLocation(null);
-        setReportLocation(selectedMapPoint);
-        setReportMode(!selectedMapPoint);
-      }}>Report conditions</button>
-
       {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
       {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={(point) => handleReportMapPoint(point.lat, point.lon)} onClose={() => { setReportLocation(null); }} /></div> : null}
 
-      <section aria-label="Snow map controls" className="snow-timeline absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2 sm:bottom-6">
+      <div className="snow-bottom-stack absolute bottom-4 left-1/2 z-10 w-[calc(100%-1.5rem)] max-w-[31rem] -translate-x-1/2">
+        {(!selectedMapPoint || !inspectLocation) && !reportMode && !reportLocation ? <button className="report-start" type="button" onClick={() => beginReport()}>Report conditions</button> : null}
+        <section aria-label="Snow map controls" className="snow-timeline">
         {inspectLocation && !reportLocation ? <SnowInspectPopup
           state={inspectState}
           inspect={inspect}
           depthIn={forecastDepthIn}
           onClose={() => { setInspectLocation(null); setInspect(null); setForecastDepthIn(undefined); }}
-          onReport={() => { setReportLocation(inspectLocation); setReportMode(false); }}
+          onReport={() => beginReport(inspectLocation)}
         /> : null}
         {usableSnapshots.length > 1 ? (
           <div className="flex items-center gap-3">
@@ -384,7 +385,8 @@ function MapApp() {
           <div className="snow-legend-heading"><span>Snow depth</span><span>inches</span></div>
           <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: band.color }} /><small>{band.label}</small></div>)}</div>
         </div>
-      </section>
+        </section>
+      </div>
     </main>
   );
 }

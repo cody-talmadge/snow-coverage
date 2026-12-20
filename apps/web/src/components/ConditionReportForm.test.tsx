@@ -1,19 +1,19 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConditionReportForm } from "./ConditionReportForm";
-import { pacificDateTimeValue, pacificToIso } from "../lib/conditionReports";
+import { localDateTimeToIso, localDateTimeValue } from "../lib/conditionReports";
 
 describe("condition report form", () => {
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-  it("defaults to the actual current Pacific time", () => {
-    const expected = pacificDateTimeValue(new Date());
+  it("defaults to the actual current device-local time", () => {
+    const expected = localDateTimeValue(new Date());
     render(<ConditionReportForm location={{ lat: 45.5, lon: -121.8 }} onLocationChange={() => {}} onClose={() => {}} />);
     expect(screen.getByLabelText(/When did you observe/)).toHaveValue(expected);
   });
 
-  it("converts Pacific observation times to UTC", () => {
-    expect(pacificToIso("2026-12-19T06:00")).toBe("2026-12-19T14:00:00.000Z");
+  it("converts device-local observation times to UTC", () => {
+    expect(localDateTimeToIso("2026-12-19T06:00")).toBe(new Date("2026-12-19T06:00").toISOString());
   });
 
   it("requires snow coverage and submits optional fields with a selected point", async () => {

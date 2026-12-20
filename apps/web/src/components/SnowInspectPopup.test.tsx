@@ -35,7 +35,7 @@ describe("SnowInspectPopup", () => {
 
   it("keeps an empty ready view in loading state until values arrive", () => {
     render(<SnowInspectPopup state="ready" inspect={null} onClose={vi.fn()} />);
-    expect(screen.getAllByText("Loading…")).toHaveLength(2);
+    expect(screen.getAllByText("Loading")).toHaveLength(2);
     expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
   });
 
