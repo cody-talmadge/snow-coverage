@@ -1,4 +1,4 @@
-"""Reject deployment plans beyond container image and scheduled-cron updates."""
+"""Reject deployment plans beyond container image, Firestore config, and cron updates."""
 
 import copy
 import json
@@ -16,6 +16,10 @@ SCHEDULER_CHANGE = {
         "after": "0 15,18,21 * * *",
     },
 }
+API_FIRESTORE_ENV = {
+    "CONDITION_REPORTS_BACKEND": "firestore",
+    "GOOGLE_CLOUD_PROJECT": "project",
+}
 
 
 def without_path(value, path):
@@ -25,6 +29,21 @@ def without_path(value, path):
         cursor = cursor[key]
     del cursor[path[-1]]
     return result
+
+
+def without_expected_api_env_additions(before, after):
+    before_env = before["template"][0]["containers"][0].get("env", [])
+    after_env = after["template"][0]["containers"][0].get("env", [])
+    expected = {
+        name: after.get(value) if value == "project" else value
+        for name, value in API_FIRESTORE_ENV.items()
+    }
+    for name, value in expected.items():
+        previous = [item for item in before_env if item.get("name") == name]
+        current = [item for item in after_env if item.get("name") == name]
+        if not previous and len(current) == 1 and current[0].get("value") == value:
+            after_env.remove(current[0])
+    return after
 
 
 def main():
@@ -58,12 +77,17 @@ def main():
         try:
             before = without_path(change["before"], path)
             after = without_path(change["after"], path)
+            if address == "google_cloud_run_v2_service.api":
+                after = without_expected_api_env_additions(before, after)
         except (KeyError, IndexError, TypeError):
             raise SystemExit(f"Unexpected resource structure: {address}") from None
         if before != after:
-            raise SystemExit(f"Refusing non-image changes to {address}")
-        print(f"Allowed image update: {address}")
-    print("Plan contains only allowed image updates.")
+            raise SystemExit(f"Refusing unexpected non-image changes to {address}")
+        if address == "google_cloud_run_v2_service.api":
+            print(f"Allowed image and Firestore config update: {address}")
+        else:
+            print(f"Allowed image update: {address}")
+    print("Plan contains only allowed image, Firestore, and scheduler updates.")
 
 
 if __name__ == "__main__":
