@@ -186,7 +186,7 @@ describe("App", () => {
     render(<App />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Report conditions" })).toBeInTheDocument());
     act(() => mapEvents.click({ lngLat: { lat: 45.31, lng: -121.72 } }));
-    fireEvent.click(await screen.findByRole("button", { name: "Report conditions here" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
     expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
     expect(screen.getByText("Selected location 45.31000, -121.72000")).toBeInTheDocument();
   });
@@ -199,6 +199,7 @@ describe("App", () => {
     }));
     render(<App />);
     act(() => mapEvents.click({ lngLat: { lat: 45.35, lng: -121.75 } }));
+    fireEvent.click(await screen.findByRole("button", { name: "Close point inspection" }));
     fireEvent.click(await screen.findByRole("button", { name: "Report conditions" }));
     expect(await screen.findByRole("dialog", { name: "Report conditions" })).toBeInTheDocument();
     expect(screen.getByText("Selected location 45.35000, -121.75000")).toBeInTheDocument();

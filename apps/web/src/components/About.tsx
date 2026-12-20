@@ -28,8 +28,8 @@ export function About() {
       </section>
       <section>
         <h2>How do I report conditions?</h2>
-        <p>Choose “Report conditions” on the map and select the place where you saw the snow. You can also click a map point, inspect its estimate, and choose “Report conditions here.” Adjust the pin or choose “Use my location” if you want the browser to request your device location. You can report a place different from your current location.</p>
-        <p>Enter when you observed the conditions in Pacific time, then choose the snow coverage. Depth, surface type, and notes are optional. Reports are private to the site owner and used to evaluate the snow model; they are not shown as public map markers. We store the location you report and the condition details, but don’t ask for your name or email. Device location is requested only when you choose “Use my location.”</p>
+        <p>Choose “Report conditions” on the map and select the place where you saw the snow. You can also click a map point, inspect its estimate, and choose “Report conditions.” Adjust the pin or choose “Use my location” if you want the browser to request your device location. You can report a place different from your current location.</p>
+        <p>Enter when you observed the conditions in your device’s local time, then choose the snow coverage. Depth, surface type, and notes are optional. Reports are private to the site owner and used to evaluate the snow model; they are not shown as public map markers. We store the location you report and the condition details, but don’t ask for your name or email. Device location is requested only when you choose “Use my location.”</p>
       </section>
       <section>
         <h2>Feedback and project details</h2>

@@ -23,14 +23,15 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose, onReport }:
   const loading = state === "loading" || (state === "ready" && !inspect);
   const depth = state === "ready" && inspect
     ? formatDepthInches(value)
-    : loading ? "Loading…"
+    : loading ? "Loading"
       : state === "outside" ? "Outside coverage"
         : state === "error" ? "Could not load" : "Unavailable";
-  const elevation = state === "ready" && inspect ? formatFeet(inspect.terrain.elevationM) : loading ? "Loading…" : "Unavailable";
+  const elevation = state === "ready" && inspect ? formatFeet(inspect.terrain.elevationM) : loading ? "Loading" : "Unavailable";
 
   return (
     <section className="snow-inspect-popup" role="region" aria-label="Point inspection" onKeyDown={handleKeyDown}>
-      <div className="snow-inspect-row">
+      <div className={`snow-inspect-row${onReport ? " has-report-action" : ""}`}>
+        {onReport ? <button type="button" className="report-start report-start-inline" onClick={onReport}>Report conditions</button> : null}
         <dl className="snow-inspect-values snow-inspect-values-centered" aria-busy={loading}>
           <div className="snow-inspect-depth"><dt>Depth</dt><dd aria-live="polite">{depth}</dd></div>
           <div><dt>Elevation</dt><dd>{elevation}</dd></div>
@@ -41,7 +42,6 @@ export function SnowInspectPopup({ state, inspect, depthIn, onClose, onReport }:
       {state === "outside" ? <span className="sr-only" role="status">This point is outside snow model coverage.</span> : null}
       {state === "unavailable" ? <span className="sr-only" role="status">Snow depth is unavailable at this point.</span> : null}
       {state === "error" ? <span className="sr-only" role="alert">Point values could not be loaded. Try again by selecting the map.</span> : null}
-      {onReport ? <button type="button" className="condition-link" onClick={onReport}>Report conditions here</button> : null}
     </section>
   );
 }
