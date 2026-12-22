@@ -172,7 +172,7 @@ describe("App", () => {
       });
       expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({
         type: "raster",
-        paint: expect.objectContaining({ "raster-opacity": 1 })
+        paint: expect.objectContaining({ "raster-opacity": 0.7 })
       }));
     });
   });

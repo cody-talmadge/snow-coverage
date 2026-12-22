@@ -97,6 +97,7 @@ describe("MapView frame switching", () => {
     act(() => mapState.events.sourcedata?.({ sourceId: selectedSourceId, isSourceLoaded: true }));
     expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
     expect(mapState.removedSources).toContain(firstSourceId);
+    expect(mapState.setPaintProperty).toHaveBeenCalledWith(expect.stringContaining("snow-depth-layer"), "raster-opacity", 0.7);
   });
 
   it("shows a plain fallback when the configured basemap fails and keeps full attribution", () => {

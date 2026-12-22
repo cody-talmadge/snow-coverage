@@ -17,7 +17,7 @@ type MapViewProps = {
   onReportLocation?: (lat: number, lon: number) => void;
 };
 
-const SNOW_LAYER_OPACITY = 1;
+const SNOW_LAYER_OPACITY = 0.7;
 const LOCATION_SOURCE = "device-location";
 const LOCATION_POINT = "device-location-point";
 const LOCATION_ACCURACY = "device-location-accuracy";
