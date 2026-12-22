@@ -333,7 +333,7 @@ function MapApp() {
       <AdminConsole />
 
       <header className="snow-map-brand absolute left-3 top-3 z-10 sm:left-5 sm:top-5">
-        <a className="map-brand-link" href={`/about${mapUrlSuffix}`} aria-label="About & FAQ" title="About & FAQ">
+        <a className="map-brand-link" href={`/about${mapUrlSuffix}`} aria-label="About Winter Terrain" title="About Winter Terrain">
           <img src="/favicon.svg" alt="" width="48" height="48" />
         </a>
       </header>
