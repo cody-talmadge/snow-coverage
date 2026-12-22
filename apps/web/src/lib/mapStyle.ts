@@ -3,6 +3,7 @@ import { MAP_STYLE_URL } from "./config";
 
 export const MT_HOOD_CENTER: [number, number] = [-121.6959, 45.3735];
 export const MT_HOOD_INITIAL_ZOOM = 10;
+export const SNOW_OVERLAY_OPACITY = 0.7;
 
 export const DEV_FALLBACK_STYLE: StyleSpecification = {
   version: 8,
@@ -20,6 +21,21 @@ export const DEV_FALLBACK_STYLE: StyleSpecification = {
       id: "osm-dev-raster",
       type: "raster",
       source: "osm-dev-raster"
+    }
+  ]
+};
+
+// Used only after a configured provider style fails to load. This keeps
+// MapLibre operational so the snow overlay can still be shown, without
+// silently sending production traffic to the development OSM tile service.
+export const UNAVAILABLE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [
+    {
+      id: "unavailable-background",
+      type: "background",
+      paint: { "background-color": "#dce5e5" }
     }
   ]
 };

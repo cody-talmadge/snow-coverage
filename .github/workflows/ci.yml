@@ -47,6 +47,9 @@ jobs:
           python -m venv apps/pipeline/.venv
           apps/pipeline/.venv/bin/python -m pip install -e "apps/pipeline[dev]"
 
-      - run: pnpm --filter @snow-melt/web build
+      - name: Build web app with a reserved test style URL
+        run: pnpm --filter @snow-melt/web build
+        env:
+          VITE_MAP_STYLE_URL: https://example.invalid/style.json
       - run: pnpm test
       - run: pnpm lint

@@ -21,6 +21,29 @@ body {
   font-size: 12px;
 }
 
+/* Keep full provider attribution above the timeline on phone sized screens. */
+.public-map .maplibregl-ctrl-bottom-right {
+  bottom: 9rem;
+  max-width: calc(100% - 1rem);
+}
+
+.public-map .maplibregl-ctrl-attrib {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.basemap-unavailable {
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: rgb(20 29 30 / 96%);
+  color: white;
+}
+
+@media (min-width: 640px) {
+  .public-map .maplibregl-ctrl-bottom-right {
+    bottom: 0;
+  }
+}
+
 /* Keep MapLibre's navigation buttons legible over the dark map UI. */
 .maplibregl-ctrl-group {
   overflow: hidden;
@@ -92,6 +115,7 @@ body {
 .snow-legend-bands { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
 .snow-legend-band { min-width: 0; text-align: center; }
 .snow-legend-band span { display: block; height: 0.5rem; border-radius: 2px; }
+.snow-legend-band span i { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .snow-legend-band small { display: block; margin-top: 0.3rem; color: #c4d1cf; font-size: clamp(0.5rem, 1.7vw, 0.625rem); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
 .snow-legend-band.is-active span { outline: 2px solid white; outline-offset: 2px; }
 .snow-legend-band.is-active small { color: white; font-weight: 700; }

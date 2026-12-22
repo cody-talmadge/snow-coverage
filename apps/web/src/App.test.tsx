@@ -172,9 +172,12 @@ describe("App", () => {
       });
       expect(addLayer).toHaveBeenCalledWith(expect.objectContaining({
         type: "raster",
-        paint: expect.objectContaining({ "raster-opacity": 1 })
+        paint: expect.objectContaining({ "raster-opacity": 0.7 })
       }));
     });
+    expect(screen.getByText("Snow depth (inches)")).toBeInTheDocument();
+    expect(document.querySelector(".snow-legend-band span")).toHaveStyle({ backgroundColor: "#d8e8c8" });
+    expect(document.querySelector(".snow-legend-band span i")).toHaveStyle({ opacity: "0.7" });
   });
 
   it("starts a report from an inspected point with that point preselected", async () => {
