@@ -24,6 +24,21 @@ export const DEV_FALLBACK_STYLE: StyleSpecification = {
   ]
 };
 
+// Used only after a configured provider style fails to load. This keeps
+// MapLibre operational so the snow overlay can still be shown, without
+// silently sending production traffic to the development OSM tile service.
+export const UNAVAILABLE_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {},
+  layers: [
+    {
+      id: "unavailable-background",
+      type: "background",
+      paint: { "background-color": "#dce5e5" }
+    }
+  ]
+};
+
 export function getMapStyle(): string | StyleSpecification {
   return MAP_STYLE_URL || DEV_FALLBACK_STYLE;
 }

@@ -1,4 +1,4 @@
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mapState = vi.hoisted(() => ({
@@ -9,8 +9,12 @@ const mapState = vi.hoisted(() => ({
   sources: [] as Array<{ sourceId: string; tiles: string[] }>,
   addSource: vi.fn(),
   addLayer: vi.fn(),
-  setPaintProperty: vi.fn()
+  setPaintProperty: vi.fn(),
+  setStyle: vi.fn(),
+  attributionControl: vi.fn()
 }));
+
+vi.mock("../lib/config", () => ({ MAP_STYLE_URL: "https://provider.example/style.json" }));
 
 vi.mock("maplibre-gl", () => ({
   default: {
@@ -36,10 +40,11 @@ vi.mock("maplibre-gl", () => ({
         mapState.removedSources.add(sourceId);
         mapState.sources = mapState.sources.filter((source) => source.sourceId !== sourceId);
       },
+      setStyle: mapState.setStyle,
       setPaintProperty: mapState.setPaintProperty
     })),
     NavigationControl: vi.fn(),
-    AttributionControl: vi.fn()
+    AttributionControl: mapState.attributionControl
   }
 }));
 
@@ -55,6 +60,8 @@ describe("MapView frame switching", () => {
     mapState.addSource.mockClear();
     mapState.addLayer.mockClear();
     mapState.setPaintProperty.mockClear();
+    mapState.setStyle.mockClear();
+    mapState.attributionControl.mockClear();
   });
 
   afterEach(cleanup);
@@ -90,5 +97,18 @@ describe("MapView frame switching", () => {
     act(() => mapState.events.sourcedata?.({ sourceId: selectedSourceId, isSourceLoaded: true }));
     expect(onTileStatus).toHaveBeenLastCalledWith("loaded");
     expect(mapState.removedSources).toContain(firstSourceId);
+  });
+
+  it("shows a plain fallback when the configured basemap fails and keeps full attribution", () => {
+    render(<MapView snowTileUrl={null} onInspect={vi.fn()} onHover={vi.fn()} />);
+
+    expect(mapState.attributionControl).toHaveBeenCalledWith({ compact: false });
+    expect(screen.getByTestId("map-container")).toHaveClass("public-map");
+
+    act(() => mapState.events.error?.({ error: new Error("style request failed") }));
+
+    expect(mapState.setStyle).toHaveBeenCalledWith(expect.objectContaining({ version: 8, sources: {} }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Basemap unavailable");
+    expect(screen.getByRole("button", { name: "Reload map" })).toBeInTheDocument();
   });
 });

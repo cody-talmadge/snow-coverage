@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
-import { getMapStyle } from "../lib/mapStyle";
+import { MAP_STYLE_URL } from "../lib/config";
+import { getMapStyle, UNAVAILABLE_STYLE } from "../lib/mapStyle";
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
 import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
@@ -50,6 +51,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   const onReportLocationRef = useRef(onReportLocation);
   const [locationMessage, setLocationMessage] = useState("");
   const [shareMessage, setShareMessage] = useState("");
+  const [basemapUnavailable, setBasemapUnavailable] = useState(false);
   reportSelectionRef.current = reportSelection;
   onReportLocationRef.current = onReportLocation;
 
@@ -102,6 +104,8 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       attributionControl: false
     });
     const failedSources = failedSourcesRef.current;
+    let styleLoaded = false;
+    let fallbackApplied = false;
 
     const activatePendingSnow = () => {
       const pending = pendingSnowRef.current;
@@ -164,6 +168,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     };
     map.addControl(shareControl, "top-right");
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
+    map.on("style.load", () => { styleLoaded = true; });
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
       const active = activeSnowRef.current;
@@ -191,6 +196,12 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       }
     });
     map.on("error", (event) => {
+      if (MAP_STYLE_URL && !styleLoaded && !fallbackApplied) {
+        fallbackApplied = true;
+        setBasemapUnavailable(true);
+        map.setStyle(UNAVAILABLE_STYLE);
+        return;
+      }
       const sourceId = (event as { sourceId?: string }).sourceId;
       if (sourceId) failedSourcesRef.current.add(sourceId);
       const pending = pendingSnowRef.current;
@@ -414,7 +425,14 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
   }, [snowTileUrl, nextSnowTileUrl]);
 
   return <div className="relative h-full w-full">
-    <div ref={containerRef} data-testid="map-container" className="h-full w-full" />
+    <div ref={containerRef} data-testid="map-container" className="public-map h-full w-full" />
+    {basemapUnavailable ? (
+      <div className="basemap-unavailable absolute left-1/2 top-1/2 z-10 w-[min(24rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-xl p-4 text-sm shadow-lg" role="alert">
+        <strong>Basemap unavailable</strong>
+        <p className="mt-1">The snow layer may still load over this plain background. Check your connection or reload to retry the map.</p>
+        <button type="button" className="mt-3 rounded border border-white/40 px-3 py-1.5 font-semibold" onClick={() => window.location.reload()}>Reload map</button>
+      </div>
+    ) : null}
     {locationMessage ? <p className="location-message absolute left-1/2 top-1/2 z-10 w-max max-w-[min(20rem,calc(100%-1.5rem))] -translate-x-1/2 -translate-y-1/2" role="status">{locationMessage}</p> : null}
     {shareMessage ? <p className="share-message absolute left-1/2 top-4 z-20 -translate-x-1/2" role="status" aria-live="polite">{shareMessage}</p> : null}
   </div>;

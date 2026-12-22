@@ -21,6 +21,29 @@ body {
   font-size: 12px;
 }
 
+/* Keep full provider attribution above the timeline on phone sized screens. */
+.public-map .maplibregl-ctrl-bottom-right {
+  bottom: 9rem;
+  max-width: calc(100% - 1rem);
+}
+
+.public-map .maplibregl-ctrl-attrib {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.basemap-unavailable {
+  border: 1px solid rgb(255 255 255 / 22%);
+  background: rgb(20 29 30 / 96%);
+  color: white;
+}
+
+@media (min-width: 640px) {
+  .public-map .maplibregl-ctrl-bottom-right {
+    bottom: 0;
+  }
+}
+
 /* Keep MapLibre's navigation buttons legible over the dark map UI. */
 .maplibregl-ctrl-group {
   overflow: hidden;
