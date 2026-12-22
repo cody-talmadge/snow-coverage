@@ -22,6 +22,8 @@ const LOCATION_POINT = "device-location-point";
 const LOCATION_ACCURACY = "device-location-accuracy";
 const TERRAIN_SOURCE = "stadia-terrain-dem";
 const TERRAIN_HILLSHADE_LAYER = "stadia-terrain-hillshade";
+const OPENSNOWMAP_SOURCE = "opensnowmap-ski-overlay";
+const OPENSNOWMAP_LAYER = "opensnowmap-ski-overlay";
 const INSPECT_POINT_SOURCE = "selected-inspection-point";
 const INSPECT_POINT_HALO = "selected-inspection-point-halo";
 const INSPECT_POINT_CENTER = "selected-inspection-point-center";
@@ -173,6 +175,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       styleLoaded = true;
       addStadiaTerrainHillshade(map);
       emphasizeStadiaCableCars(map);
+      addOpenSnowMapSkiOverlay(map);
     });
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
@@ -549,4 +552,27 @@ function emphasizeStadiaCableCars(map: maplibregl.Map) {
     map.setPaintProperty("cablecar-dash", "line-color", "#fff7e8");
     map.setPaintProperty("cablecar-dash", "line-width", 1.2);
   }
+}
+
+function addOpenSnowMapSkiOverlay(map: maplibregl.Map) {
+  const style = map.getStyle();
+  if (!style.sources.openmaptiles || map.getLayer(OPENSNOWMAP_LAYER)) return;
+
+  if (!map.getSource(OPENSNOWMAP_SOURCE)) {
+    map.addSource(OPENSNOWMAP_SOURCE, {
+      type: "raster",
+      tiles: ["https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: '<a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors (ODbL)</a> · <a href="https://www.opensnowmap.org/" target="_blank">OpenSnowMap (CC BY-SA)</a>'
+    });
+  }
+
+  const firstSymbolLayer = style.layers.find((layer) => layer.type === "symbol");
+  map.addLayer({
+    id: OPENSNOWMAP_LAYER,
+    type: "raster",
+    source: OPENSNOWMAP_SOURCE,
+    paint: { "raster-opacity": 0.88 }
+  }, firstSymbolLayer?.id);
 }

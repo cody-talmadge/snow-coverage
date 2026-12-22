@@ -35,7 +35,8 @@ vi.mock("maplibre-gl", () => ({
         layers: [
           { id: "cablecar", type: "line" },
           { id: "cablecar-dash", type: "line" },
-          { id: "outdoors-trails", type: "line" }
+          { id: "outdoors-trails", type: "line" },
+          { id: "outdoors-labels", type: "symbol" }
         ]
       }),
       isStyleLoaded: () => true,
@@ -121,7 +122,7 @@ describe("MapView frame switching", () => {
     expect(screen.getByRole("button", { name: "Reload map" })).toBeInTheDocument();
   });
 
-  it("adds Stadia Terrarium hillshade beneath Outdoors linework", () => {
+  it("adds hillshade beneath Outdoors linework and the ski data overlay below labels", () => {
     render(<MapView snowTileUrl={null} onInspect={vi.fn()} onHover={vi.fn()} />);
 
     act(() => mapState.events["style.load"]?.());
@@ -140,5 +141,14 @@ describe("MapView frame switching", () => {
     expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar", "line-width", 2.5);
     expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar-dash", "line-color", "#fff7e8");
     expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar-dash", "line-width", 1.2);
+    const skiOverlay = mapState.sources.find((source) => source.sourceId === "opensnowmap-ski-overlay");
+    expect(skiOverlay?.spec).toMatchObject({
+      type: "raster",
+      tiles: ["https://tiles.opensnowmap.org/pistes/{z}/{x}/{y}.png"]
+    });
+    expect(mapState.addLayer).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "opensnowmap-ski-overlay", type: "raster", source: "opensnowmap-ski-overlay" }),
+      "outdoors-labels"
+    );
   });
 });
