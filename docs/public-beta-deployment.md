@@ -1,6 +1,6 @@
 # Public beta deployment
 
-This runbook deploys the Mt. Hood pilot as a small public beta. It uses Cloudflare Pages for the static React UI and same-origin API proxy, Cloud Run for the API and two pipeline jobs, Cloud Storage for private data/control files, and Cloud Scheduler for two-hour forecast refreshes. Terraform manages the GCP resources. Cloudflare Pages and Access are configured in Cloudflare because they are outside the Google provider here.
+This runbook deploys Winter Terrain's Mt. Hood pilot as a small public beta. It uses Cloudflare Pages for the static React UI and same-origin API proxy, Cloud Run for the API and two pipeline jobs, Cloud Storage for private data/control files, and Cloud Scheduler for two-hour forecast refreshes. Terraform manages the GCP resources. Cloudflare Pages and Access are configured in Cloudflare because they are outside the Google provider here.
 
 The snow model and forecast are experimental. This is a deployment path, not a scientific validation sign-off. The public app must retain that qualification and show data freshness. The first release is Mt. Hood, Oregon; it does not default to California because this repository only has Mt. Hood inputs and region configuration.
 
@@ -8,7 +8,7 @@ The snow model and forecast are experimental. This is a deployment path, not a s
 
 - Choose a GCP project with billing enabled. `us-west1` is the default so compute and buckets stay in Oregon.
 - Install and authenticate `gcloud`, Docker, and Terraform 1.6 or newer. Use a user or CI identity that can enable APIs, create IAM bindings, buckets, service accounts, Cloud Run resources, Scheduler resources, and Secret Manager resources.
-- Create a Cloudflare account/project for Pages. Pick the permanent public origin now (the `*.pages.dev` origin or a custom domain) and set it as `frontend_origin`.
+- Create a Cloudflare account/project for Pages. Use `https://winterterrain.com` as the permanent public origin and set it as `frontend_origin`. Keep the project's `*.pages.dev` address available as a deployment fallback.
 - Create a Cloudflare Access self-hosted application for the admin route (`/` is acceptable for a single-user beta if the whole site should be private; otherwise use a path rule that protects admin usage). Restrict identities to the owner. Copy its team domain and audience tag.
 - Provide the National Weather Service user-agent contact string. The worker must identify itself when requesting NWS data.
 - Confirm current GCP budget alerts and billing notifications in the Cloud Console. A small beta can still incur egress, Cloud Run, Cloud Storage, and Artifact Registry charges; the project budget should be configured before public traffic.
@@ -103,9 +103,9 @@ The Stadia Free plan currently includes 200,000 credits/month; a standard vector
 
 Official references: [Stadia Outdoors style](https://docs.stadiamaps.com/map-styles/outdoors/), [Stadia Terrarium and other tilesets](https://docs.stadiamaps.com/tilesets/), [OpenSnowMap tile use](https://www.opensnowmap.org/iframes/about.eng.html), [terrain data attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), [Stadia attribution](https://docs.stadiamaps.com/attribution/), [Stadia browser authentication](https://docs.stadiamaps.com/authentication/), [Stadia pricing and credits](https://stadiamaps.com/pricing/), and [Stadia commercial-use FAQ](https://stadiamaps.com/faqs/).
 
-Configure the chosen origin in `frontend_origin` before the final Terraform apply so API CORS permits the actual site. Attach the custom domain only after the Pages deployment is working.
+Configure `https://winterterrain.com` in `frontend_origin` before the final Terraform apply so API CORS permits the actual site. After the Pages deployment is working, attach `winterterrain.com` under Workers & Pages > the `snow-coverage-beta` project > Custom domains. Add `www.winterterrain.com` there too if it should resolve; configure a redirect to the apex hostname if you want one canonical address. Keep the `snow-coverage-beta.pages.dev` project hostname as the Pages target and fallback.
 
-Cloudflare Access must add the signed `Cf-Access-Jwt-Assertion` header on requests that use the admin console. The Pages Function forwards incoming headers to Cloud Run, where the API validates signature, issuer, audience, expiry, and email allowlist. If using a custom domain, update both the Pages origin and Cloudflare Access application policy consistently.
+Cloudflare Access must add the signed `Cf-Access-Jwt-Assertion` header on requests that use the admin console. The Pages Function forwards incoming headers to Cloud Run, where the API validates signature, issuer, audience, expiry, and email allowlist. Add `winterterrain.com` to the Stadia Maps allowed hostnames, and update the Cloudflare Access application policy for the custom hostname. If the GitHub repository is renamed, also update the Google Cloud Workload Identity Federation repository condition; it is restricted to the repository name that was current when configured.
 
 ## 5. Upload static products, trigger the first run, and verify manually
 

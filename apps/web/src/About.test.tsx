@@ -11,7 +11,7 @@ describe("About navigation", () => {
   it("renders a direct About URL and preserves map location in return links", () => {
     window.history.replaceState(null, "", "/about?example=1#10/45.3735/-121.6959");
     render(<App />);
-    expect(screen.getByRole("heading", { name: "About the snow map" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "About Winter Terrain" })).toBeInTheDocument();
     for (const link of screen.getAllByRole("link", { name: /Back to the map/ })) {
       expect(link).toHaveAttribute("href", "/?example=1#10/45.3735/-121.6959");
     }

@@ -103,7 +103,7 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByTestId("map-container")).toBeInTheDocument();
-    const aboutLink = screen.getByRole("link", { name: "About & FAQ" });
+    const aboutLink = screen.getByRole("link", { name: "About Winter Terrain" });
     expect(aboutLink.querySelector("img")).toHaveAttribute("src", "/favicon.svg");
     expect(screen.queryByText("Mt. Hood · Oregon")).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Snow Depth Estimate" })).not.toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("App", () => {
   it("keeps the About link in sync with the map location", () => {
     window.history.replaceState(null, "", "/?view=1#9/45/-122");
     render(<App />);
-    const link = screen.getByRole("link", { name: "About & FAQ" });
+    const link = screen.getByRole("link", { name: "About Winter Terrain" });
     expect(link).toHaveAttribute("href", "/about?view=1#9/45/-122");
     act(() => {
       window.history.replaceState(null, "", "/?view=1#10/45.3/-121.7");

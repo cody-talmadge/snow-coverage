@@ -5,8 +5,8 @@ export function About() {
     <div className="about-content">
       <a className="about-back" href={`/${window.location.search}${window.location.hash}`}>← Back to the map</a>
       <p className="about-eyebrow">Mt. Hood · Oregon</p>
-      <h1>About the snow map</h1>
-      <p className="about-lead">An experimental way to explore where snow may be lingering or changing around Mt. Hood.</p>
+      <h1>About Winter Terrain</h1>
+      <p className="about-lead">Winter Terrain is an experimental way to explore where snow may be lingering or changing. The current pilot covers Mt. Hood, Oregon.</p>
       <section>
         <h2>Why this map?</h2>
         <p>I built this map to help plan Nordic skiing and gravel rides, and to explore hiking routes as snow melts. The colors show estimated total snow depth, not a field measurement or a guarantee that a route is passable.</p>

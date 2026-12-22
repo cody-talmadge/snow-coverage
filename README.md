@@ -1,8 +1,8 @@
-# Mt. Hood Snow Depth Map
+# Winter Terrain
 
-Explore estimated snow depth around Mt. Hood and see how it may change as snow melts or new snow falls.
+Explore estimated snow depth and how it may change as snow melts or new snow falls. The current pilot covers Mt. Hood, Oregon.
 
-<h3 align="center"><a href="https://snow-coverage-beta.pages.dev/">Open the live map →</a></h3>
+<h3 align="center"><a href="https://winterterrain.com/">Open Winter Terrain →</a></h3>
 
 ![Forecast animation showing snow receding in the valleys around Mt. Hood and returning after new snowfall](docs/images/mt-hood-snow-depth-forecast.webp)
 
@@ -12,7 +12,7 @@ Explore estimated snow depth around Mt. Hood and see how it may change as snow m
 
 I built this to plan cross-country ski and gravel bike routes around Mt. Hood. Snow can hold on one slope while a nearby valley clears. Click a spot to see its current estimated depth, or drag the timeline to see where snow may melt back or build up again.
 
-The [About & FAQ page](https://snow-coverage-beta.pages.dev/about) explains the data, refresh timing, and limits. For feedback or problem reports, use [GitHub issues](https://github.com/cody-talmadge/snow-coverage/issues); reports there are public.
+The [About page](https://winterterrain.com/about) explains the data, refresh timing, and limits. For feedback or problem reports, use [GitHub issues](https://github.com/cody-talmadge/snow-coverage/issues); reports there are public.
 
 The map covers the Mt. Hood pilot area, not every route or road. It does not model road maintenance, plowing, grooming, or closures. Check current conditions and official road, trail, weather, and avalanche information before heading out.
 
@@ -47,7 +47,7 @@ flowchart LR
 
 Follow the valleys west of Mt. Hood along US 26, then look across the ridges toward Badger Creek. The local map shows how estimated depth varies between valley floors, nearby slopes, and opposite sides of ridges. That detail helps you see where a route might cross from areas that hold snow into stretches that may clear.
 
-### Mt. Hood Snow Depth Map
+### Mt. Hood pilot area
 
 [![Local estimated snow depth across Mt. Hood and the surrounding valleys and ridges](docs/images/mt-hood-local-estimate-cropped.webp)](docs/images/mt-hood-local-estimate-cropped.webp)
 
