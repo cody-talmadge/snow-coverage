@@ -20,6 +20,8 @@ type MapViewProps = {
 const LOCATION_SOURCE = "device-location";
 const LOCATION_POINT = "device-location-point";
 const LOCATION_ACCURACY = "device-location-accuracy";
+const TERRAIN_SOURCE = "stadia-terrain-dem";
+const TERRAIN_HILLSHADE_LAYER = "stadia-terrain-hillshade";
 const INSPECT_POINT_SOURCE = "selected-inspection-point";
 const INSPECT_POINT_HALO = "selected-inspection-point-halo";
 const INSPECT_POINT_CENTER = "selected-inspection-point-center";
@@ -167,7 +169,10 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     };
     map.addControl(shareControl, "top-right");
     map.addControl(new maplibregl.AttributionControl({ compact: false }), "bottom-right");
-    map.on("style.load", () => { styleLoaded = true; });
+    map.on("style.load", () => {
+      styleLoaded = true;
+      addStadiaTerrainHillshade(map);
+    });
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
       const active = activeSnowRef.current;
@@ -502,4 +507,32 @@ function removeSnowLayer(map: maplibregl.Map, layer: SnowLayerRef) {
   if (map.getSource(layer.sourceId)) {
     map.removeSource(layer.sourceId);
   }
+}
+
+function addStadiaTerrainHillshade(map: maplibregl.Map) {
+  const style = map.getStyle();
+  if (!style.sources.openmaptiles || map.getLayer(TERRAIN_HILLSHADE_LAYER)) return;
+
+  if (!map.getSource(TERRAIN_SOURCE)) {
+    map.addSource(TERRAIN_SOURCE, {
+      type: "raster-dem",
+      tiles: ["https://tiles.stadiamaps.com/data/terrarium/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 12,
+      encoding: "terrarium",
+      attribution: 'Terrain data: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank">U.S. Geological Survey 3DEP/NED, GMTED2010, and SRTM</a>'
+    });
+  }
+
+  const firstLineLayer = style.layers.find((layer) => layer.type === "line");
+  map.addLayer({
+    id: TERRAIN_HILLSHADE_LAYER,
+    type: "hillshade",
+    source: TERRAIN_SOURCE,
+    paint: {
+      "hillshade-exaggeration": 0.32,
+      "hillshade-shadow-color": "#59665f",
+      "hillshade-highlight-color": "#f5f0e5"
+    }
+  }, firstLineLayer?.id);
 }

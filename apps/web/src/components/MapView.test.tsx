@@ -6,7 +6,7 @@ const mapState = vi.hoisted(() => ({
   loadedSources: new Set<string>(),
   layers: new Set<string>(),
   removedSources: new Set<string>(),
-  sources: [] as Array<{ sourceId: string; tiles: string[] }>,
+  sources: [] as Array<{ sourceId: string; spec: Record<string, unknown> }>,
   addSource: vi.fn(),
   addLayer: vi.fn(),
   setPaintProperty: vi.fn(),
@@ -20,16 +20,20 @@ vi.mock("maplibre-gl", () => ({
   default: {
     Map: vi.fn(() => ({
       addControl: vi.fn(),
-      addSource: (sourceId: string, source: { tiles: string[] }) => {
-        mapState.sources.push({ sourceId, tiles: source.tiles });
+      addSource: (sourceId: string, source: Record<string, unknown>) => {
+        mapState.sources.push({ sourceId, spec: source });
         mapState.addSource(sourceId, source);
       },
-      addLayer: (layer: { id: string }) => {
+      addLayer: (layer: { id: string }, beforeId?: string) => {
         mapState.layers.add(layer.id);
-        mapState.addLayer(layer);
+        mapState.addLayer(layer, beforeId);
       },
       getLayer: (layerId: string) => mapState.layers.has(layerId),
       getSource: (sourceId: string) => mapState.sources.some((source) => source.sourceId === sourceId),
+      getStyle: () => ({
+        sources: { openmaptiles: {} },
+        layers: [{ id: "outdoors-trails", type: "line" }]
+      }),
       isStyleLoaded: () => true,
       isSourceLoaded: (sourceId: string) => mapState.loadedSources.has(sourceId),
       on: (event: string, callback: (event?: unknown) => void) => { mapState.events[event] = callback; },
@@ -111,5 +115,22 @@ describe("MapView frame switching", () => {
     expect(mapState.setStyle).toHaveBeenCalledWith(expect.objectContaining({ version: 8, sources: {} }));
     expect(screen.getByRole("alert")).toHaveTextContent("Basemap unavailable");
     expect(screen.getByRole("button", { name: "Reload map" })).toBeInTheDocument();
+  });
+
+  it("adds Stadia Terrarium hillshade beneath Outdoors linework", () => {
+    render(<MapView snowTileUrl={null} onInspect={vi.fn()} onHover={vi.fn()} />);
+
+    act(() => mapState.events["style.load"]?.());
+
+    const terrain = mapState.sources.find((source) => source.sourceId === "stadia-terrain-dem");
+    expect(terrain?.spec).toMatchObject({
+      type: "raster-dem",
+      tiles: ["https://tiles.stadiamaps.com/data/terrarium/{z}/{x}/{y}.png"],
+      encoding: "terrarium"
+    });
+    expect(mapState.addLayer).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "stadia-terrain-hillshade", type: "hillshade", source: "stadia-terrain-dem" }),
+      "outdoors-trails"
+    );
   });
 });
