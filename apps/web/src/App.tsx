@@ -26,6 +26,7 @@ const SNOW_DEPTH_BANDS = [
   { label: "6–12", color: "#844bcb" }, { label: "12–24", color: "#b539b2" },
   { label: "24–60", color: "#d02d82" }, { label: "60+", color: "#951f4f" }
 ];
+const SNOW_LEGEND_BASE_COLOR = "#d8e8c8";
 
 function formatTime(value: string | null | undefined, options: Intl.DateTimeFormatOptions = {}) {
   if (!value || !Number.isFinite(Date.parse(value))) return "Time unavailable";
@@ -384,9 +385,9 @@ function MapApp() {
           </div>
         )}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
-        <div className="snow-legend" role="img" aria-label={`Snow depth ranges in inches: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent. Snow colors use ${Math.round(SNOW_OVERLAY_OPACITY * 100)}% opacity.`}>
-          <div className="snow-legend-heading"><span>Snow depth</span><span>inches · {Math.round(SNOW_OVERLAY_OPACITY * 100)}% opacity</span></div>
-          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: band.color, opacity: SNOW_OVERLAY_OPACITY }} /><small>{band.label}</small></div>)}</div>
+        <div className="snow-legend" role="img" aria-label="Snow depth (inches) ranges: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent.">
+          <div className="snow-legend-heading"><span>Snow depth (inches)</span></div>
+          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: SNOW_LEGEND_BASE_COLOR }}><i style={{ backgroundColor: band.color, opacity: SNOW_OVERLAY_OPACITY }} /></span><small>{band.label}</small></div>)}</div>
         </div>
         </section>
       </div>
