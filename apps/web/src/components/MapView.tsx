@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import { MAP_STYLE_URL } from "../lib/config";
-import { getMapStyle, UNAVAILABLE_STYLE } from "../lib/mapStyle";
+import { getMapStyle, SNOW_OVERLAY_OPACITY, UNAVAILABLE_STYLE } from "../lib/mapStyle";
 import { formatMapLocation, getInitialMapLocation, parseMapLocation } from "../lib/mapLocation";
 import { accuracyCircle, getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { SNOW_MAX_TILE_ZOOM, SNOW_TILE_SIZE } from "../lib/snowTileColor";
@@ -17,7 +17,6 @@ type MapViewProps = {
   onReportLocation?: (lat: number, lon: number) => void;
 };
 
-const SNOW_LAYER_OPACITY = 0.7;
 const LOCATION_SOURCE = "device-location";
 const LOCATION_POINT = "device-location-point";
 const LOCATION_ACCURACY = "device-location-accuracy";
@@ -119,7 +118,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
       }
 
       const previous = activeSnowRef.current;
-      map.setPaintProperty(pending.layerId, "raster-opacity", SNOW_LAYER_OPACITY);
+      map.setPaintProperty(pending.layerId, "raster-opacity", SNOW_OVERLAY_OPACITY);
       activeSnowRef.current = pending;
       pendingSnowRef.current = null;
       if (previous) {
@@ -340,7 +339,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         onTileStatus?.("loading");
         if (map.isSourceLoaded(next.sourceId)) {
           const previous = activeSnowRef.current;
-          map.setPaintProperty(next.layerId, "raster-opacity", SNOW_LAYER_OPACITY);
+          map.setPaintProperty(next.layerId, "raster-opacity", SNOW_OVERLAY_OPACITY);
           activeSnowRef.current = next;
           pendingSnowRef.current = null;
           if (previous) removeSnowLayer(map, previous);
@@ -368,7 +367,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
         type: "raster",
         source: next.sourceId,
         paint: {
-          "raster-opacity": activeSnowRef.current ? 0 : SNOW_LAYER_OPACITY,
+          "raster-opacity": activeSnowRef.current ? 0 : SNOW_OVERLAY_OPACITY,
           "raster-fade-duration": 0,
           "raster-resampling": "linear"
         }

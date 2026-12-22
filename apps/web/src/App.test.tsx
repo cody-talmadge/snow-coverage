@@ -175,6 +175,8 @@ describe("App", () => {
         paint: expect.objectContaining({ "raster-opacity": 0.7 })
       }));
     });
+    expect(screen.getByText("inches · 70% opacity")).toBeInTheDocument();
+    expect(document.querySelector(".snow-legend-band span")).toHaveStyle({ opacity: "0.7" });
   });
 
   it("starts a report from an inspected point with that point preselected", async () => {

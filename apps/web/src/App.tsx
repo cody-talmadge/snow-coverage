@@ -15,6 +15,7 @@ import {
 } from "./lib/metadata";
 import { selectTimelineFrames } from "./lib/metadata";
 import { API_BASE_URL } from "./lib/config";
+import { SNOW_OVERLAY_OPACITY } from "./lib/mapStyle";
 import { sampleSnowTile } from "./lib/snowTileColor";
 import { SnowInspectPopup } from "./components/SnowInspectPopup";
 import { ConditionReportForm, type ReportLocation } from "./components/ConditionReportForm";
@@ -383,9 +384,9 @@ function MapApp() {
           </div>
         )}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
-        <div className="snow-legend" role="img" aria-label="Snow depth ranges in inches: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent.">
-          <div className="snow-legend-heading"><span>Snow depth</span><span>inches</span></div>
-          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: band.color }} /><small>{band.label}</small></div>)}</div>
+        <div className="snow-legend" role="img" aria-label={`Snow depth ranges in inches: under 1, 1 to 2, 2 to 3, 3 to 6, 6 to 12, 12 to 24, 24 to 60, and 60 or more. Zero depth is transparent. Snow colors use ${Math.round(SNOW_OVERLAY_OPACITY * 100)}% opacity.`}>
+          <div className="snow-legend-heading"><span>Snow depth</span><span>inches · {Math.round(SNOW_OVERLAY_OPACITY * 100)}% opacity</span></div>
+          <div className="snow-legend-bands" aria-hidden="true">{SNOW_DEPTH_BANDS.map((band, index) => <div key={band.label} className={`snow-legend-band${index === activeBand ? " is-active" : ""}`}><span style={{ backgroundColor: band.color, opacity: SNOW_OVERLAY_OPACITY }} /><small>{band.label}</small></div>)}</div>
         </div>
         </section>
       </div>
