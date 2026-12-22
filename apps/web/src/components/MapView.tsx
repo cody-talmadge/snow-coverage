@@ -172,6 +172,7 @@ export function MapView({ snowTileUrl, nextSnowTileUrl, onInspect, onHover, onTi
     map.on("style.load", () => {
       styleLoaded = true;
       addStadiaTerrainHillshade(map);
+      emphasizeStadiaCableCars(map);
     });
     map.on("sourcedata", (event) => {
       const sourceEvent = event as maplibregl.MapSourceDataEvent;
@@ -535,4 +536,17 @@ function addStadiaTerrainHillshade(map: maplibregl.Map) {
       "hillshade-highlight-color": "#f5f0e5"
     }
   }, firstLineLayer?.id);
+}
+
+function emphasizeStadiaCableCars(map: maplibregl.Map) {
+  if (!map.getStyle().sources.openmaptiles) return;
+
+  if (map.getLayer("cablecar")) {
+    map.setPaintProperty("cablecar", "line-color", "#34434d");
+    map.setPaintProperty("cablecar", "line-width", 2.5);
+  }
+  if (map.getLayer("cablecar-dash")) {
+    map.setPaintProperty("cablecar-dash", "line-color", "#fff7e8");
+    map.setPaintProperty("cablecar-dash", "line-width", 1.2);
+  }
 }

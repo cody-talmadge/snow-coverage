@@ -28,11 +28,15 @@ vi.mock("maplibre-gl", () => ({
         mapState.layers.add(layer.id);
         mapState.addLayer(layer, beforeId);
       },
-      getLayer: (layerId: string) => mapState.layers.has(layerId),
+      getLayer: (layerId: string) => mapState.layers.has(layerId) || ["cablecar", "cablecar-dash"].includes(layerId),
       getSource: (sourceId: string) => mapState.sources.some((source) => source.sourceId === sourceId),
       getStyle: () => ({
         sources: { openmaptiles: {} },
-        layers: [{ id: "outdoors-trails", type: "line" }]
+        layers: [
+          { id: "cablecar", type: "line" },
+          { id: "cablecar-dash", type: "line" },
+          { id: "outdoors-trails", type: "line" }
+        ]
       }),
       isStyleLoaded: () => true,
       isSourceLoaded: (sourceId: string) => mapState.loadedSources.has(sourceId),
@@ -130,7 +134,11 @@ describe("MapView frame switching", () => {
     });
     expect(mapState.addLayer).toHaveBeenCalledWith(
       expect.objectContaining({ id: "stadia-terrain-hillshade", type: "hillshade", source: "stadia-terrain-dem" }),
-      "outdoors-trails"
+      "cablecar"
     );
+    expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar", "line-color", "#34434d");
+    expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar", "line-width", 2.5);
+    expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar-dash", "line-color", "#fff7e8");
+    expect(mapState.setPaintProperty).toHaveBeenCalledWith("cablecar-dash", "line-width", 1.2);
   });
 });
