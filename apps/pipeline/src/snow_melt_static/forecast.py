@@ -614,10 +614,16 @@ def _get_ndfd_intervals(
                     ref_epoch = tags.get("GRIB_REF_TIME")
                     if not ref_epoch:
                         raise ValueError(f"NDFD {name} band is missing its issue time")
+                    band_issue = datetime.fromtimestamp(int(ref_epoch), UTC)
+                    if band_issue > target_time:
+                        # Some NDFD files expose bands from an upcoming cycle
+                        # before that cycle is valid for this run. Ignore them
+                        # and keep earlier issued bands instead of failing the
+                        # entire publication later.
+                        continue
                     expected_unit = "[C]" if name == "temp" else "[kg/(m^2)]"
                     if tags.get("GRIB_UNIT") != expected_unit:
                         raise ValueError(f"Unexpected NDFD {name} units: {tags.get('GRIB_UNIT')}")
-                    band_issue = datetime.fromtimestamp(int(ref_epoch), UTC)
                     issue_times.append(band_issue)
                     field_issue_times[name].add(band_issue)
                     source_array = source.read(band).astype("float32")
