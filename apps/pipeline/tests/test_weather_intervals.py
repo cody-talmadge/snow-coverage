@@ -7,6 +7,7 @@ from snow_melt_static.weather_intervals import (
     MissingWeatherError,
     WeatherInterval,
     select_elapsed_weather,
+    select_future_weather,
 )
 
 BASE = datetime(2026, 1, 1, tzinfo=UTC)
@@ -37,6 +38,20 @@ def test_newest_available_forecast_is_used_at_each_boundary():
     result = select_elapsed_weather(BASE, BASE + timedelta(hours=3), [], [old, new])
     assert [item.source for item in result] == ["old", "new"]
     assert sum(item.precipitation_mm for item in result) == 5
+
+
+def test_future_weather_extends_tail_with_last_temperature_and_zero_precipitation():
+    last = interval(0, 2, -1, "NWS NDFD", 4)
+    result = select_future_weather(BASE, BASE + timedelta(hours=5), [last], [])
+    assert [(item.start, item.end) for item in result] == [
+        (BASE, BASE + timedelta(hours=2)),
+        (BASE + timedelta(hours=2), BASE + timedelta(hours=5)),
+    ]
+    assert result[-1].source == (
+        "forecast assumption (last available temperature; zero precipitation)"
+    )
+    assert result[-1].temperature_c == last.temperature_c
+    assert result[-1].precipitation_mm == 0
 
 
 def test_missing_interval_is_reported_without_extending_neighbouring_data():
@@ -176,10 +191,29 @@ def test_handoff_adds_a_current_frame_without_losing_precipitation():
     steps = _weather_model_intervals(
         [item], BASE, {"frame_interval_hours": 2}, None, None, BASE + timedelta(hours=1)
     )
-    assert [step["duration_hours"] for step in steps] == [1, 1, 1]
-    assert [step["is_handoff"] for step in steps] == [True, False, False]
-    assert [step["emit_frame"] for step in steps] == [True, True, False]
+    assert [step["duration_hours"] for step in steps] == [1, 2]
+    assert [step["is_handoff"] for step in steps] == [True, False]
+    assert [step["emit_frame"] for step in steps] == [True, True]
     assert sum(step["precipitation_mm"] for step in steps) == 9
+
+
+def test_handoff_schedule_emits_14_frames_over_a_full_week():
+    from snow_melt_static.forecast import _weather_model_intervals
+
+    handoff = BASE + timedelta(hours=2)
+    item = interval(0, 170, -1, "forecast", 170)
+    steps = _weather_model_intervals(
+        [item], BASE, {"frame_interval_hours": 12}, None, None, handoff
+    )
+    forecast_frames = [
+        step
+        for step in steps
+        if step["emit_frame"] and not step["is_handoff"]
+    ]
+    assert len(forecast_frames) == 14
+    assert datetime.fromisoformat(forecast_frames[-1]["valid_time"]) == handoff + timedelta(
+        hours=168
+    )
 
 
 def test_processing_failure_after_bootstrap_keeps_previous_publication(monkeypatch, tmp_path):

@@ -152,13 +152,14 @@ def select_future_weather(
     current_forecasts: list[WeatherInterval],
     saved_forecasts: list[WeatherInterval],
 ) -> list[WeatherInterval]:
-    """Prefer current NDFD, then saved data, bridging holes before later data.
+    """Prefer current NDFD, then saved data, bridging holes through the horizon.
 
     Saved inputs must have been issued and available before the current run. If
     weather is missing but later forecast intervals exist, bridge that gap with
-    zero precipitation and the next available forecast temperature. This makes
-    the assumption visible in provenance while retaining as much forecast
-    coverage as the source provides.
+    zero precipitation and the next available forecast temperature. If all
+    forecast data ends early, extend through the requested horizon with the
+    last available temperature and zero precipitation. Both assumptions are
+    visible in provenance.
     """
     if start.utcoffset() is None or end.utcoffset() is None:
         raise ValueError("coverage times must be timezone-aware")
@@ -188,7 +189,22 @@ def select_future_weather(
         if not choices:
             later = [item for item in all_forecasts if item.start >= finish]
             if not later:
-                break
+                earlier = [item for item in all_forecasts if item.end <= begin]
+                if not earlier:
+                    break
+                next_weather = max(earlier, key=lambda item: item.end)
+                selected.append(
+                    WeatherInterval(
+                        begin,
+                        finish,
+                        next_weather.issue_time,
+                        "forecast assumption (last available temperature; zero precipitation)",
+                        next_weather.temperature_c,
+                        next_weather.precipitation_mm * 0,
+                        next_weather.available_time,
+                    )
+                )
+                continue
             next_weather = min(later, key=lambda item: item.start)
             selected.append(
                 WeatherInterval(
