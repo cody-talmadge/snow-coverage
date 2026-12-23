@@ -176,10 +176,29 @@ def test_handoff_adds_a_current_frame_without_losing_precipitation():
     steps = _weather_model_intervals(
         [item], BASE, {"frame_interval_hours": 2}, None, None, BASE + timedelta(hours=1)
     )
-    assert [step["duration_hours"] for step in steps] == [1, 1, 1]
-    assert [step["is_handoff"] for step in steps] == [True, False, False]
-    assert [step["emit_frame"] for step in steps] == [True, True, False]
+    assert [step["duration_hours"] for step in steps] == [1, 2]
+    assert [step["is_handoff"] for step in steps] == [True, False]
+    assert [step["emit_frame"] for step in steps] == [True, True]
     assert sum(step["precipitation_mm"] for step in steps) == 9
+
+
+def test_handoff_schedule_emits_14_frames_over_a_full_week():
+    from snow_melt_static.forecast import _weather_model_intervals
+
+    handoff = BASE + timedelta(hours=2)
+    item = interval(0, 170, -1, "forecast", 170)
+    steps = _weather_model_intervals(
+        [item], BASE, {"frame_interval_hours": 12}, None, None, handoff
+    )
+    forecast_frames = [
+        step
+        for step in steps
+        if step["emit_frame"] and not step["is_handoff"]
+    ]
+    assert len(forecast_frames) == 14
+    assert datetime.fromisoformat(forecast_frames[-1]["valid_time"]) == handoff + timedelta(
+        hours=168
+    )
 
 
 def test_processing_failure_after_bootstrap_keeps_previous_publication(monkeypatch, tmp_path):

@@ -139,7 +139,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             datetime.fromisoformat(item["start_time"]),
             datetime.fromisoformat(item["valid_time"]),
             datetime.fromisoformat(issue),
-            "NWS NDFD",
+            item.get("source", "NWS NDFD"),
             item["temperature_c"],
             item["precipitation_mm"],
             acquired,
@@ -644,6 +644,7 @@ def _get_ndfd_intervals(
 
     temperature = fields["temp"]
     qpf = fields["qpf"]
+    qpf_download_failed = any(error.startswith("qpf from ") for error in download_errors)
     nws_metadata = {
         "issue_time": max(issue_times).isoformat().replace("+00:00", "Z")
         if issue_times
@@ -661,7 +662,7 @@ def _get_ndfd_intervals(
         "download_errors": download_errors,
         "spatial_nodata_fill_counts": spatial_nodata_fill_counts,
     }
-    if not temperature or not qpf:
+    if not temperature:
         return nws_metadata, []
     intervals: list[dict[str, Any]] = []
     begin = target_time
@@ -678,30 +679,52 @@ def _get_ndfd_intervals(
             None,
         )
         temperature_valid = min(temperature, key=lambda valid: abs((valid - begin).total_seconds()))
-        if qpf_valid is None or abs((temperature_valid - begin).total_seconds()) > 3 * 3600:
+        if abs((temperature_valid - begin).total_seconds()) > 3 * 3600:
             begin = end
             continue
         temp_array = temperature[temperature_valid]
-        qpf_array = qpf[qpf_valid]
         temp_invalid = ~np.isfinite(temp_array) | (temp_array == NODATA_FLOAT)
-        qpf_invalid = ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
         temp_missing = temp_invalid & model_mask
-        qpf_missing = qpf_invalid & model_mask
-        if (
-            temp_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION
-            or qpf_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION
-        ):
+        if temp_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION:
             begin = end
             continue
         temp_filled, temp_fill_count = _fill_sparse_grid_nodata(
             temp_array, temp_invalid, model_mask
         )
-        qpf_filled, qpf_fill_count = _fill_sparse_grid_nodata(
-            qpf_array, qpf_invalid, model_mask
-        )
-        if temp_filled is None or qpf_filled is None:
+        if temp_filled is None:
             begin = end
             continue
+
+        if qpf_valid is None:
+            # NDFD only emits QPF bands when measurable precipitation is
+            # forecast. A missing band therefore represents a dry period when
+            # the QPF file was retrieved successfully. If the download failed,
+            # keep the forecast usable but record zero precipitation as an
+            # explicit assumption.
+            qpf_filled = np.zeros(shape, dtype="float32")
+            qpf_fill_count = 0
+            source = (
+                "forecast assumption (NDFD QPF unavailable; zero precipitation)"
+                if qpf_download_failed
+                else "NWS NDFD (no measurable QPF)"
+            )
+        else:
+            qpf_array = qpf[qpf_valid]
+            qpf_invalid = (
+                ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
+            )
+            qpf_missing = qpf_invalid & model_mask
+            if qpf_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION:
+                begin = end
+                continue
+            qpf_filled, qpf_fill_count = _fill_sparse_grid_nodata(
+                qpf_array, qpf_invalid, model_mask
+            )
+            if qpf_filled is None:
+                begin = end
+                continue
+            source = "NWS NDFD"
+
         spatial_nodata_fill_counts["temp"] = max(
             spatial_nodata_fill_counts["temp"], temp_fill_count
         )
@@ -722,6 +745,7 @@ def _get_ndfd_intervals(
                 "duration_hours": (end - begin).total_seconds() / 3600,
                 "weather_transform": coarse_transform,
                 "weather_crs": target_crs,
+                "source": source,
             }
         )
         begin = end
@@ -897,9 +921,9 @@ def _terrain_melt_factor(solar, southness, canopy, config):
 
 
 def _weather_model_intervals(weather, source_time, config, transform, crs, handoff_time=None):
-    """Split weather periods at frame boundaries while retaining every source change."""
+    """Split weather at frame boundaries, anchored to the forecast handoff when given."""
     frame_delta = timedelta(hours=int(config["frame_interval_hours"]))
-    next_frame = source_time + frame_delta
+    next_frame = (handoff_time or source_time) + frame_delta
     result = []
     expected = source_time
     for item in weather:
