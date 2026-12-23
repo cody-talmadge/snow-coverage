@@ -32,7 +32,6 @@ from snow_melt_static.regions import RegionConfig
 from snow_melt_static.snow import run_snow_model
 from snow_melt_static.weather_analysis import get_analyses
 from snow_melt_static.weather_intervals import (
-    MissingWeatherError,
     WeatherInterval,
     select_elapsed_weather,
     select_future_weather,
@@ -129,10 +128,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     )
     if analysis_transform != transform or analysis_crs != crs:
         raise ValueError("Analysis and forecast weather grids do not match")
-    try:
-        elapsed = select_elapsed_weather(source_time, weather_start, analyses, saved)
-    except MissingWeatherError as exc:
-        return _publish_current_only(region, current_dir, current_manifest, str(exc))
+    elapsed = select_elapsed_weather(source_time, weather_start, analyses, saved)
     weather = elapsed + future_weather
     intervals = _weather_model_intervals(
         weather, source_time, forecast_config, transform, crs, weather_start
