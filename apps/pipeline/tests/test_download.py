@@ -25,7 +25,7 @@ def test_download_uses_verified_tls_for_all_sources(source, monkeypatch, tmp_pat
 
     context = seen["context"]
     assert seen["url"] == source.url
-    assert seen["timeout"] == 60
+    assert seen["timeout"] == 120
     assert isinstance(context, ssl.SSLContext)
     assert context.verify_mode == ssl.CERT_REQUIRED
     assert context.check_hostname is True
