@@ -304,7 +304,7 @@ function MapApp() {
   };
 
   const sliderValueText = selectedSnapshot
-    ? `${showingHeld ? "Unchanged SNODAS estimate" : selectedSnapshot.step === 0 ? estimateLabel : (selectedSnapshot.label === "Analysis-based estimate" || selectedSnapshot.label === "Estimate with forecast-filled weather" || selectedSnapshot.label === "Forecast with assumed weather") ? selectedSnapshot.label : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? sourceTime ?? metadata?.runTimestamp)}`
+    ? `${showingHeld ? "Unchanged SNODAS estimate" : selectedSnapshot.step === 0 ? estimateLabel : (selectedSnapshot.label === "Analysis-based estimate" || selectedSnapshot.label === "Estimate with forecast-filled weather" || selectedSnapshot.label === "Estimate with assumed weather" || selectedSnapshot.label === "Forecast with assumed weather") ? selectedSnapshot.label : `Forecast, ${formatHorizon(selectedSnapshot, usableSnapshots)}`}, valid ${formatTime(selectedSnapshot.validTime ?? sourceTime ?? metadata?.runTimestamp)}`
     : "Current snow estimate; no forecast frames available";
 
   const selectTimelinePosition = (event: ReactPointerEvent<HTMLDivElement>) => {
