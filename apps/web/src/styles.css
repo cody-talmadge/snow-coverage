@@ -74,6 +74,12 @@ body {
   outline-offset: -2px;
 }
 
+/* Keep map controls clear of the full-width navigation bar. */
+.maplibregl-ctrl-top-right { top: 4rem; }
+@media (max-width: 520px) {
+  .maplibregl-ctrl-top-right { top: 3.75rem; }
+}
+
 .location-message {
   border: 1px solid rgb(255 255 255 / 16%);
   border-radius: 0.75rem;
@@ -137,8 +143,8 @@ body {
   display: flex;
   min-height: 3.5rem;
   align-items: center;
-  justify-content: space-between;
-  gap: clamp(0.75rem, 3vw, 2.5rem);
+  justify-content: flex-start;
+  gap: clamp(0.6rem, 2vw, 1.5rem);
   padding: 0.35rem clamp(0.75rem, 2.5vw, 1.5rem);
   border-bottom: 1px solid rgb(255 255 255 / 12%);
   background: rgb(20 29 30 / 96%);
