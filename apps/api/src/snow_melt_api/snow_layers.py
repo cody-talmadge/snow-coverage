@@ -246,6 +246,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
         "confidence": "Low; NWS grid weather is coarse for mountain terrain and this heuristic is unvalidated.",
         "source": nws.get("source", "National Weather Service NDFD gridded forecast"),
         "sourceUrl": nws.get("grid_data_url"),
+        "sourceDownloadErrors": nws.get("download_errors", []),
         "snapshots": [
             {
                 "step": frame.get("index"),

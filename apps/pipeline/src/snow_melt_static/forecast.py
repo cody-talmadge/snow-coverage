@@ -252,6 +252,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "updated_at": nws["updated_at"],
             "retrieval_timestamp": nws["retrieval_timestamp"],
             "field_issue_times": nws.get("field_issue_times", {}),
+            "download_errors": nws.get("download_errors", []),
             "source": (
                 "NWS NDFD CONUS GRIB2"
                 if any(item.source == "NWS NDFD" for item in future_weather)
@@ -506,6 +507,7 @@ def _get_ndfd_intervals(
     target_time = start.astimezone(UTC)
     end_limit = target_time + timedelta(hours=horizon_hours)
     with tempfile.TemporaryDirectory(prefix="snow-ndfd-") as temporary:
+        download_errors = []
         paths = [
             (name, Path(temporary) / f"{index}-{name}.bin", base)
             for index, base in enumerate(NDFD_GRIB_BASES)
@@ -515,8 +517,11 @@ def _get_ndfd_intervals(
             url = f"{base}/ds.{name}.bin"
             request = urllib.request.Request(url, headers={"User-Agent": NWS_USER_AGENT})
             context = ssl.create_default_context(cafile=certifi.where())
-            with urllib.request.urlopen(request, timeout=120, context=context) as response:
-                path.write_bytes(response.read())
+            try:
+                with urllib.request.urlopen(request, timeout=120, context=context) as response:
+                    path.write_bytes(response.read())
+            except (OSError, TimeoutError) as error:
+                download_errors.append(f"{name} from {base}: {error}")
 
         with rasterio.open(target_path) as target:
             bounds = target.bounds
@@ -528,11 +533,25 @@ def _get_ndfd_intervals(
             bounds.left, bounds.bottom, bounds.right, bounds.top, width, height
         )
         shape = (height, width)
+        model_coverage = np.zeros(shape, dtype="float32")
+        with rasterio.open(target_path) as target:
+            reproject(
+                source=target.read_masks(1).astype("float32") / 255,
+                destination=model_coverage,
+                src_transform=target.transform,
+                src_crs=target.crs,
+                dst_transform=coarse_transform,
+                dst_crs=target_crs,
+                resampling=Resampling.average,
+            )
+        model_mask = model_coverage > 0
         fields: dict[str, dict[datetime, np.ndarray]] = {"temp": {}, "qpf": {}}
         issue_times: list[datetime] = []
         field_issue_times: dict[str, set[datetime]] = {"temp": set(), "qpf": set()}
         grid_resolution = None
         for name, path, _ in paths:
+            if not path.is_file():
+                continue
             with rasterio.open(path) as source:
                 grid_resolution = abs(float(source.transform.a))
                 for band in range(1, source.count + 1):
@@ -586,6 +605,7 @@ def _get_ndfd_intervals(
         "grid_resolution_m": grid_resolution,
         "weather_transform": coarse_transform,
         "weather_crs": target_crs,
+        "download_errors": download_errors,
     }
     if not temperature or not qpf:
         return nws_metadata, []
@@ -609,11 +629,16 @@ def _get_ndfd_intervals(
             continue
         temp_array = temperature[temperature_valid]
         qpf_array = qpf[qpf_valid]
-        if np.any(~np.isfinite(temp_array) | (temp_array == NODATA_FLOAT)) or np.any(
-            ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
-        ):
+        temp_invalid = ~np.isfinite(temp_array) | (temp_array == NODATA_FLOAT)
+        qpf_invalid = ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
+        if np.any(temp_invalid & model_mask) or np.any(qpf_invalid & model_mask):
             begin = end
             continue
+        # GRIB coverage stops at the CONUS boundary, while the DEM grid is a
+        # rectangle around the configured states. Outside the valid DEM mask,
+        # use neutral weather so off-domain nodata cannot discard all intervals.
+        temp_array = np.where(model_mask, temp_array, 0).astype("float32")
+        qpf_array = np.where(model_mask, qpf_array, 0).astype("float32")
         intervals.append(
             {
                 "start_time": begin.isoformat().replace("+00:00", "Z"),
