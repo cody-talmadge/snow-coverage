@@ -45,6 +45,7 @@ NDFD_GRIB_BASES = (
     "https://tgftp.nws.noaa.gov/SL.us008001/ST.opnl/DF.gr2/DC.ndfd/AR.conus/VP.004-007",
 )
 NWS_USER_AGENT = os.getenv("SNOW_MELT_NWS_USER_AGENT", "snow-melt-admin-console/0.1")
+MAX_SPATIAL_NODATA_FRACTION = 0.001
 
 
 def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
@@ -52,6 +53,47 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     # the Cloud Run worker's memory limit when several analyses are read.
     with rasterio.Env(GDAL_CACHEMAX=128 * 1024 * 1024):
         return _publish_current_and_forecast(region)
+
+
+def _fill_sparse_grid_nodata(
+    values: np.ndarray, invalid: np.ndarray, model_mask: np.ndarray
+) -> tuple[np.ndarray | None, int]:
+    """Fill sparse in-domain holes by iteratively averaging valid neighbors."""
+    filled = values.astype("float32", copy=True)
+    missing = invalid & model_mask
+    initial_missing_count = int(missing.sum())
+    known = model_mask & ~invalid
+    height, width = filled.shape
+
+    while np.any(missing):
+        padded_values = np.pad(filled, 1, mode="constant")
+        padded_known = np.pad(known, 1, mode="constant", constant_values=False)
+        neighbor_sum = np.zeros(filled.shape, dtype="float32")
+        neighbor_count = np.zeros(filled.shape, dtype="uint8")
+        for row_offset in range(3):
+            for column_offset in range(3):
+                if row_offset == 1 and column_offset == 1:
+                    continue
+                neighbor_known = padded_known[
+                    row_offset : row_offset + height,
+                    column_offset : column_offset + width,
+                ]
+                neighbor_values = padded_values[
+                    row_offset : row_offset + height,
+                    column_offset : column_offset + width,
+                ]
+                neighbor_sum += np.where(neighbor_known, neighbor_values, 0)
+                neighbor_count += neighbor_known
+
+        can_fill = missing & (neighbor_count > 0)
+        if not np.any(can_fill):
+            return None, initial_missing_count
+        filled[can_fill] = neighbor_sum[can_fill] / neighbor_count[can_fill]
+        known |= can_fill
+        missing &= ~can_fill
+
+    filled[~model_mask] = 0
+    return filled, initial_missing_count
 
 
 def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
@@ -253,6 +295,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "retrieval_timestamp": nws["retrieval_timestamp"],
             "field_issue_times": nws.get("field_issue_times", {}),
             "download_errors": nws.get("download_errors", []),
+            "spatial_nodata_fill_counts": nws.get("spatial_nodata_fill_counts", {}),
             "source": (
                 "NWS NDFD CONUS GRIB2"
                 if any(item.source == "NWS NDFD" for item in future_weather)
@@ -548,6 +591,10 @@ def _get_ndfd_intervals(
         fields: dict[str, dict[datetime, np.ndarray]] = {"temp": {}, "qpf": {}}
         issue_times: list[datetime] = []
         field_issue_times: dict[str, set[datetime]] = {"temp": set(), "qpf": set()}
+        spatial_nodata_fill_counts = {"temp": 0, "qpf": 0}
+        model_cell_count = int(model_mask.sum())
+        if model_cell_count == 0:
+            raise ValueError("Static DEM mask has no valid NDFD weather grid cells")
         grid_resolution = None
         for name, path, _ in paths:
             if not path.is_file():
@@ -606,6 +653,7 @@ def _get_ndfd_intervals(
         "weather_transform": coarse_transform,
         "weather_crs": target_crs,
         "download_errors": download_errors,
+        "spatial_nodata_fill_counts": spatial_nodata_fill_counts,
     }
     if not temperature or not qpf:
         return nws_metadata, []
@@ -631,14 +679,34 @@ def _get_ndfd_intervals(
         qpf_array = qpf[qpf_valid]
         temp_invalid = ~np.isfinite(temp_array) | (temp_array == NODATA_FLOAT)
         qpf_invalid = ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
-        if np.any(temp_invalid & model_mask) or np.any(qpf_invalid & model_mask):
+        temp_missing = temp_invalid & model_mask
+        qpf_missing = qpf_invalid & model_mask
+        if (
+            temp_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION
+            or qpf_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION
+        ):
             begin = end
             continue
-        # GRIB coverage stops at the CONUS boundary, while the DEM grid is a
-        # rectangle around the configured states. Outside the valid DEM mask,
-        # use neutral weather so off-domain nodata cannot discard all intervals.
-        temp_array = np.where(model_mask, temp_array, 0).astype("float32")
-        qpf_array = np.where(model_mask, qpf_array, 0).astype("float32")
+        temp_filled, temp_fill_count = _fill_sparse_grid_nodata(
+            temp_array, temp_invalid, model_mask
+        )
+        qpf_filled, qpf_fill_count = _fill_sparse_grid_nodata(
+            qpf_array, qpf_invalid, model_mask
+        )
+        if temp_filled is None or qpf_filled is None:
+            begin = end
+            continue
+        spatial_nodata_fill_counts["temp"] = max(
+            spatial_nodata_fill_counts["temp"], temp_fill_count
+        )
+        spatial_nodata_fill_counts["qpf"] = max(
+            spatial_nodata_fill_counts["qpf"], qpf_fill_count
+        )
+        # NDFD can have sparse holes inside the PNW mask as well as nodata
+        # outside the rectangular model domain. Fill sparse holes from adjacent
+        # valid cells and reject intervals with wider missing coverage.
+        temp_array = temp_filled
+        qpf_array = qpf_filled
         intervals.append(
             {
                 "start_time": begin.isoformat().replace("+00:00", "Z"),
