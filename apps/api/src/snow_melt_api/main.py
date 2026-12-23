@@ -1,3 +1,4 @@
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -86,7 +87,10 @@ def forecast_point(
 
 @app.get("/api/debug/layers")
 def debug_layers() -> dict[str, Any]:
-    return {"region": "mt_hood", "layers": available_layers(get_data_root())}
+    return {
+        "region": os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood",
+        "layers": available_layers(get_data_root()),
+    }
 
 
 @app.get("/api/debug/tiles/{layer}/{z}/{x}/{y}.png")

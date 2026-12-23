@@ -8,6 +8,7 @@ from fiona.crs import CRS
 from pyproj import Transformer
 from shapely.geometry import mapping, shape
 from shapely.ops import transform as transform_geometry
+from shapely.prepared import prep
 
 from snow_melt_static.paths import raw_static_dir
 from snow_melt_static.regions import RegionConfig
@@ -44,11 +45,13 @@ def clip_transport(
     region: RegionConfig,
     *,
     preview_limit: int = 200,
+    mask_geometry=None,
 ) -> tuple[Path, Path, int]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if output_path.exists():
         output_path.unlink()
-    region_polygon = _region_polygon(region)
+    region_polygon = mask_geometry if mask_geometry is not None else _region_polygon(region)
+    prepared_region = prep(region_polygon)
     preview_features: list[dict[str, object]] = []
     kept = 0
     source_path, source_layer = _readable_transport_source(source_path, region)
@@ -73,13 +76,14 @@ def clip_transport(
             crs=CRS.from_string(region.bounds_crs),
             schema=schema,
         ) as dest:
+            pending: list[dict[str, object]] = []
             for feature in source:
                 props = dict(feature["properties"])
                 if not should_keep_transport(props):
                     continue
                 geom = shape(feature["geometry"])
                 geom = transform_geometry(transformer.transform, geom)
-                clipped = geom.intersection(region_polygon)
+                clipped = geom if prepared_region.contains(geom) else geom.intersection(region_polygon)
                 if clipped.is_empty:
                     continue
                 clean_props = {
@@ -89,8 +93,11 @@ def clip_transport(
                     "tracktype": props.get("tracktype"),
                 }
                 out_feature = {"geometry": mapping(clipped), "properties": clean_props}
-                dest.write(out_feature)
+                pending.append(out_feature)
                 kept += 1
+                if len(pending) >= 2000:
+                    dest.writerecords(pending)
+                    pending.clear()
                 if len(preview_features) < preview_limit:
                     preview_features.append(
                         {
@@ -99,6 +106,8 @@ def clip_transport(
                             "properties": clean_props,
                         }
                     )
+            if pending:
+                dest.writerecords(pending)
 
     preview_path.write_text(
         __import__("json").dumps(
@@ -114,7 +123,7 @@ def _readable_transport_source(source_path: Path, region: RegionConfig) -> tuple
     if source_path.suffix.lower() not in {".pbf", ".osm"}:
         return source_path, None
 
-    target = raw_static_dir() / "geofabrik_oregon_osm" / f"{source_path.stem}_lines.gpkg"
+    target = raw_static_dir() / source_path.stem / f"{source_path.stem}_lines.gpkg"
     if target.exists() and target.stat().st_mtime >= source_path.stat().st_mtime:
         return target, "lines"
 

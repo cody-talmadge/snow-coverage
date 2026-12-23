@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import maplibregl from "maplibre-gl";
-import { getMapStyle, MT_HOOD_CENTER, MT_HOOD_INITIAL_ZOOM } from "../lib/mapStyle";
+import { getMapStyle } from "../lib/mapStyle";
+import { getInitialMapLocation } from "../lib/mapLocation";
 
 export function AdminPreviewMap({ tileUrl, onInspect }: { tileUrl: string; onInspect: (lat: number, lon: number) => void }) {
   const container = useRef<HTMLDivElement | null>(null);
@@ -10,11 +11,12 @@ export function AdminPreviewMap({ tileUrl, onInspect }: { tileUrl: string; onIns
 
   useEffect(() => {
     if (!container.current || mapRef.current) return;
+    const initialLocation = getInitialMapLocation("");
     const map = new maplibregl.Map({
       container: container.current,
       style: getMapStyle(),
-      center: MT_HOOD_CENTER,
-      zoom: MT_HOOD_INITIAL_ZOOM,
+      center: initialLocation.center,
+      zoom: initialLocation.zoom,
       attributionControl: false,
       transformRequest: (url) => url.includes("/api/admin/preview/tiles/")
         ? { url, credentials: "include" }

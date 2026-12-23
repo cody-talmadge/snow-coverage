@@ -23,7 +23,12 @@ from snow_melt_api.config import get_control_root, get_data_root
 from snow_melt_api.snow_layers import forecast_inspect, latest_forecast_run, latest_run
 
 router = APIRouter(tags=["conditions"])
-BOUNDS = (-122.45, 45.18, -121.25, 45.82)
+REGION = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
+BOUNDS_BY_REGION = {
+    "mt_hood": (-122.45, 45.18, -121.25, 45.82),
+    "pnw": (-124.8, 41.9, -111.0, 49.1),
+}
+BOUNDS = BOUNDS_BY_REGION.get(REGION, BOUNDS_BY_REGION["mt_hood"])
 COVERAGES = {"bare_ground", "patchy_snow", "mostly_snow_covered", "fully_snow_covered"}
 SURFACES = {"natural_terrain", "trail", "forest_road", "plowed_road", "groomed_trail", "other"}
 LOCK = threading.Lock()
@@ -46,7 +51,7 @@ class ConditionReportInput(BaseModel):
     def supported_region(self):
         min_lon, min_lat, max_lon, max_lat = BOUNDS
         if not (min_lat <= self.lat <= max_lat and min_lon <= self.lon <= max_lon):
-            raise ValueError("Selected location is outside the Mt. Hood supported reporting area")
+            raise ValueError(f"Selected location is outside the {REGION} supported reporting area")
         return self
 
     @field_validator("observed_at")

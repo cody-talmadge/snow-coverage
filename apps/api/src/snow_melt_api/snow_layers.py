@@ -17,7 +17,7 @@ from fastapi import HTTPException, Response
 
 from snow_melt_api.debug_layers import LayerSpec, colorize, static_dir
 
-REGION = "mt_hood"
+REGION = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
 CM_PER_INCH = 2.54
 NODATA_FLOAT = -9999.0
 PUBLICATION_CACHE_SECONDS = max(0, int(os.getenv("SNOW_MELT_PUBLICATION_CACHE_SECONDS", "30")))
@@ -132,7 +132,7 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
     run = latest_run(data_root)
     if run is None:
         return {
-            "region": "Mt. Hood pilot area",
+            "region": "Pacific Northwest (Oregon, Washington, and Idaho)" if REGION == "pnw" else "Mt. Hood pilot area",
             "modelVersion": "not-run",
             "runTimestamp": None,
             "dataFreshness": "No model run yet",
@@ -153,7 +153,10 @@ def latest_metadata(data_root: Path) -> dict[str, Any]:
     retrieved = [source.get("retrievedAt") for source in sources if source.get("retrievedAt")]
     freshness = f"Retrieved {max(retrieved)}" if retrieved else "Latest run available"
     return {
-        "region": manifest.get("region_name", "Mt. Hood pilot area"),
+        "region": manifest.get(
+            "region_name",
+            "Pacific Northwest (Oregon, Washington, and Idaho)" if REGION == "pnw" else "Mt. Hood pilot area",
+        ),
         "modelVersion": manifest.get("model_version"),
         "runTimestamp": manifest.get("run_timestamp"),
         "dataFreshness": freshness,

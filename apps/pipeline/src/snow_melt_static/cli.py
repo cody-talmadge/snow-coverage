@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import subprocess
 from pathlib import Path
 
 import click
+from pyproj import Transformer
+from shapely.ops import transform as transform_geometry
 
+from snow_melt_static.boundaries import state_mask
 from snow_melt_static.download import download_to_cache, extract_first_matching
 from snow_melt_static.forecast import publish_current_and_forecast
 from snow_melt_static.manifest import (
@@ -30,7 +35,7 @@ from snow_melt_static.regions import load_region
 from snow_melt_static.snow import MODEL_VERSION, run_snow_model
 from snow_melt_static.sources import SOURCES
 from snow_melt_static.terrain import TERRAIN_OUTPUTS, derive_terrain
-from snow_melt_static.transport import clip_transport
+from snow_melt_static.transport import _readable_transport_source, clip_transport
 
 
 def _input_path(env_name: str, source_id: str, refresh: bool) -> Path:
@@ -54,13 +59,83 @@ def _dem_source_ids(source_id: str) -> list[str]:
     return [source_id]
 
 
-def _dem_input_path(source_id: str, refresh: bool) -> Path:
+def _dem_tile_source_ids(source_id: str, region) -> list[str]:
+    """Return 1-degree USGS DEM tile ids intersecting a region."""
+    if source_id != "usgs_3dep_1_arcsec":
+        return _dem_source_ids(source_id)
+    min_lon, min_lat, max_lon, max_lat = region.bounds
+    ids = []
+    for lat in range(math.floor(min_lat), math.floor(max_lat) + 1):
+        for lon in range(math.floor(min_lon), math.floor(max_lon) + 1):
+            north_edge = lat + 1 if lat >= 0 else lat
+            hemisphere = "n" if north_edge >= 0 else "s"
+            east_west = "e" if lon >= 0 else "w"
+            ids.append(
+                f"usgs_3dep_1_arcsec_{hemisphere}{abs(north_edge):02d}"
+                f"{east_west}{abs(lon):03d}"
+            )
+    return ids
+
+
+def _dem_input_path(source_id: str, refresh: bool, region=None) -> Path:
+    source_ids = _dem_tile_source_ids(source_id, region) if region else _dem_source_ids(source_id)
+    if source_id == "usgs_3dep_1_arcsec":
+        from snow_melt_static.sources import usgs_dem_tile_source
+
+        for tile_id in source_ids:
+            if tile_id not in SOURCES:
+                SOURCES[tile_id] = usgs_dem_tile_source(tile_id)
     configured = os.environ.get("SNOW_MELT_DEM_PATH")
     if configured:
         return Path(configured)
-    source_ids = _dem_source_ids(source_id)
     paths = [download_to_cache(SOURCES[item], refresh=refresh) for item in source_ids]
-    return mosaic_rasters(paths, raw_static_dir() / source_id / "mt_hood_dem_mosaic.tif")
+    region_slug = region.processed_slug if region else "mt_hood"
+    mosaic_path = raw_static_dir() / source_id / f"{region_slug}_dem_mosaic.tif"
+    if mosaic_path.exists() and not refresh:
+        return mosaic_path
+    return mosaic_rasters(paths, mosaic_path)
+
+
+def _transport_input(config, refresh: bool) -> tuple[Path, list[str]]:
+    if config.sources.transport != "geofabrik_pnw_osm":
+        path = _input_path("SNOW_MELT_TRANSPORT_PATH", config.sources.transport, refresh)
+        return path, [config.sources.transport]
+
+    source_ids = [
+        "geofabrik_oregon_osm",
+        "geofabrik_washington_osm",
+        "geofabrik_idaho_osm",
+    ]
+    extracts = [
+        _readable_transport_source(
+            _input_path("SNOW_MELT_TRANSPORT_PATH", source_id, refresh), config
+        )[0]
+        for source_id in source_ids
+    ]
+    merged = raw_static_dir() / "geofabrik_pnw_osm" / "pnw_lines.gpkg"
+    merged.parent.mkdir(parents=True, exist_ok=True)
+    if merged.exists():
+        merged.unlink()
+    subprocess.run(
+        ["ogr2ogr", "-f", "GPKG", str(merged), str(extracts[0]), "lines"], check=True
+    )
+    for extract in extracts[1:]:
+        subprocess.run(
+            [
+                "ogr2ogr",
+                "-f",
+                "GPKG",
+                "-update",
+                "-append",
+                str(merged),
+                str(extract),
+                "lines",
+                "-nln",
+                "lines",
+            ],
+            check=True,
+        )
+    return merged, source_ids
 
 
 def _source_record(source_id: str, output: Path, retrieval_timestamp: str) -> ManifestSource:
@@ -91,18 +166,37 @@ def ingest(region: str, refresh: bool) -> None:
     out_dir = processed_static_dir(config.processed_slug)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    dem_input = _dem_input_path(config.sources.dem, refresh)
+    dem_source_ids = _dem_tile_source_ids(config.sources.dem, config)
+    dem_input = _dem_input_path(config.sources.dem, refresh, config)
     canopy_input = _canopy_input_path(config.sources.canopy, refresh)
-    transport_input = _input_path("SNOW_MELT_TRANSPORT_PATH", config.sources.transport, refresh)
+    transport_input, transport_source_ids = _transport_input(config, refresh)
+    mask_geometry_bounds = None
+    mask_geometry_model = None
+    if config.sources.boundaries and config.state_codes:
+        boundary_path = _input_path(
+            "SNOW_MELT_BOUNDARY_PATH", config.sources.boundaries, refresh
+        )
+        census_geometry = state_mask(boundary_path, config.state_codes)
+        mask_geometry_bounds = transform_geometry(
+            Transformer.from_crs("EPSG:4269", config.bounds_crs, always_xy=True).transform,
+            census_geometry,
+        )
+        mask_geometry_model = transform_geometry(
+            Transformer.from_crs("EPSG:4269", config.model_crs, always_xy=True).transform,
+            census_geometry,
+        )
 
     retrieval_timestamp = utc_now()
-    dem_output = clip_dem(dem_input, out_dir / "dem_30m.tif", config)
-    canopy_output = clip_canopy(canopy_input, out_dir / "canopy_30m.tif", config)
+    dem_output = clip_dem(dem_input, out_dir / "dem_30m.tif", config, mask_geometry_model)
+    canopy_output = clip_canopy(
+        canopy_input, out_dir / "canopy_30m.tif", config, mask_geometry_model
+    )
     transport_output, preview_output, count = clip_transport(
         transport_input,
         out_dir / "transport.gpkg",
         out_dir / "transport_preview.geojson",
         config,
+        mask_geometry=mask_geometry_bounds,
     )
 
     manifest = base_manifest(
@@ -110,10 +204,18 @@ def ingest(region: str, refresh: bool) -> None:
         [
             *[
                 _source_record(source_id, dem_output, retrieval_timestamp)
-                for source_id in _dem_source_ids(config.sources.dem)
+                for source_id in dem_source_ids
             ],
             _source_record(config.sources.canopy, canopy_output, retrieval_timestamp),
-            _source_record(config.sources.transport, transport_output, retrieval_timestamp),
+            *(
+                [_source_record(config.sources.boundaries, boundary_path, retrieval_timestamp)]
+                if config.sources.boundaries and config.state_codes
+                else []
+            ),
+            *[
+                _source_record(source_id, transport_output, retrieval_timestamp)
+                for source_id in transport_source_ids
+            ],
         ],
     )
     write_manifest(out_dir / "static_manifest.json", manifest)
@@ -136,7 +238,7 @@ def derive_terrain_command(region: str) -> None:
     if not canopy.exists():
         raise click.ClickException(f"Missing canopy input: {canopy}")
 
-    outputs = derive_terrain(dem, out_dir)
+    outputs = derive_terrain(dem, out_dir, config.grid_resolution_m)
     for output in outputs.values():
         click.echo(f"Wrote {output}")
     click.echo(f"Wrote {out_dir / 'terrain_manifest.json'}")

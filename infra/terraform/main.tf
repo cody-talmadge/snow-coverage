@@ -177,6 +177,10 @@ resource "google_cloud_run_v2_job" "admin" {
           value = "admin"
         }
         env {
+          name  = "SNOW_MELT_REGION"
+          value = var.snow_region
+        }
+        env {
           name  = "API_DATA_ROOT"
           value = "/tmp/snow-work"
         }
@@ -270,6 +274,10 @@ resource "google_cloud_run_v2_job" "scheduled" {
         env {
           name  = "SNOW_MELT_JOB_KIND"
           value = "scheduled"
+        }
+        env {
+          name  = "SNOW_MELT_REGION"
+          value = var.snow_region
         }
         env {
           name  = "API_DATA_ROOT"
@@ -380,6 +388,10 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "API_ENV"
         value = "production"
+      }
+      env {
+        name  = "SNOW_MELT_REGION"
+        value = var.snow_region
       }
       env {
         name  = "CONDITION_REPORTS_BACKEND"

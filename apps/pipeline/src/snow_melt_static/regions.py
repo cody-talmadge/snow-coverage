@@ -13,6 +13,7 @@ class StaticSources(BaseModel):
     dem: str
     canopy: str
     transport: str
+    boundaries: str | None = None
 
 
 class RegionConfig(BaseModel):
@@ -27,6 +28,7 @@ class RegionConfig(BaseModel):
     model_crs: str
     grid_resolution_m: int
     sources: StaticSources
+    state_codes: tuple[str, ...] = ()
 
     @property
     def processed_slug(self) -> str:

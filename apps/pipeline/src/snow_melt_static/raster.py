@@ -5,10 +5,12 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
+from rasterio.features import geometry_mask
 from rasterio.merge import merge
 from rasterio.transform import from_bounds
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject
+from shapely.geometry import mapping
 
 from snow_melt_static.regions import RegionConfig
 
@@ -37,6 +39,7 @@ def clip_reproject_raster(
     dtype: str,
     nodata: float,
     resampling: Resampling,
+    mask_geometry=None,
 ) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     height, width = output_shape(region)
@@ -67,10 +70,21 @@ def clip_reproject_raster(
                 dst_nodata=nodata,
                 resampling=resampling,
             )
+    if mask_geometry is not None:
+        mask = geometry_mask(
+            [mapping(mask_geometry)],
+            out_shape=(height, width),
+            transform=transform,
+            invert=False,
+        )
+        with rasterio.open(output_path, "r+") as dataset:
+            data = dataset.read(1)
+            data[mask] = nodata
+            dataset.write(data, 1)
     return output_path
 
 
-def clip_dem(source_path: Path, output_path: Path, region: RegionConfig) -> Path:
+def clip_dem(source_path: Path, output_path: Path, region: RegionConfig, mask_geometry=None) -> Path:
     return clip_reproject_raster(
         source_path,
         output_path,
@@ -78,6 +92,7 @@ def clip_dem(source_path: Path, output_path: Path, region: RegionConfig) -> Path
         dtype="float32",
         nodata=NODATA_FLOAT,
         resampling=Resampling.bilinear,
+        mask_geometry=mask_geometry,
     )
 
 
@@ -88,25 +103,18 @@ def mosaic_rasters(source_paths: list[Path], output_path: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     datasets = [rasterio.open(path) for path in source_paths]
     try:
-        data, transform = merge(datasets)
         profile = datasets[0].profile.copy()
-        profile.update(
-            driver="GTiff",
-            height=data.shape[1],
-            width=data.shape[2],
-            transform=transform,
-            count=data.shape[0],
-            compress="deflate",
-        )
-        with rasterio.open(output_path, "w", **profile) as dest:
-            dest.write(data)
+        profile.update(driver="GTiff", count=1, compress="deflate", BIGTIFF="YES")
+        # Write bounded windows so multi-state 1-arc-second input does not
+        # allocate the complete PNW mosaic in RAM before downsampling.
+        merge(datasets, dst_path=output_path, mem_limit=64, dst_kwds=profile)
     finally:
         for dataset in datasets:
             dataset.close()
     return output_path
 
 
-def clip_canopy(source_path: Path, output_path: Path, region: RegionConfig) -> Path:
+def clip_canopy(source_path: Path, output_path: Path, region: RegionConfig, mask_geometry=None) -> Path:
     output = clip_reproject_raster(
         source_path,
         output_path,
@@ -114,6 +122,7 @@ def clip_canopy(source_path: Path, output_path: Path, region: RegionConfig) -> P
         dtype="uint8",
         nodata=NODATA_BYTE,
         resampling=Resampling.nearest,
+        mask_geometry=mask_geometry,
     )
     with rasterio.open(output, "r+") as dataset:
         data = dataset.read(1)

@@ -115,12 +115,14 @@ def _pending_admin_job() -> dict[str, Any] | None:
 
 def _execute(job: dict[str, Any], *, owns_lock: bool) -> int:
     job_id = str(job["job_id"])
+    started_monotonic = time.monotonic()
     job.update({"status": "running", "started_at": utc_now()})
     _write_job(job)
     os.environ["SNOW_MELT_MODEL_CONFIG_VERSION"] = str(job["current_config_version"])
     os.environ["SNOW_MELT_FORECAST_CONFIG_VERSION"] = str(job["forecast_config_version"])
     try:
-        publication = publish_current_and_forecast(load_region("mt_hood"))
+        region_id = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
+        publication = publish_current_and_forecast(load_region(region_id))
         job.update({
             "status": "success",
             "finished_at": utc_now(),
@@ -132,6 +134,22 @@ def _execute(job: dict[str, Any], *, owns_lock: bool) -> int:
         job.update({"status": "failure", "finished_at": utc_now(), "error": str(exc)})
         raise
     finally:
+        job["duration_seconds"] = round(time.monotonic() - started_monotonic, 3)
+        print(
+            json.dumps(
+                {
+                    "event": "snow_pipeline_job_finished",
+                    "job_id": job_id,
+                    "job_type": job.get("job_type"),
+                    "region": os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood",
+                    "status": job.get("status"),
+                    "duration_seconds": job["duration_seconds"],
+                    "started_at": job.get("started_at"),
+                    "finished_at": job.get("finished_at"),
+                }
+            ),
+            flush=True,
+        )
         _write_job(job)
         if owns_lock:
             _release_lock(job_id)

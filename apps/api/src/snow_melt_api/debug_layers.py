@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import io
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException, Response
 
-REGION = "mt_hood"
+REGION = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { API_BASE_URL } from "../lib/config";
 import { getLocationAccuracyMessage, getLocationFailureMessage, requestDevicePosition } from "../lib/deviceLocation";
 import { isSupportedReportLocation, localDateTimeToIso, localDateTimeValue } from "../lib/conditionReports";
+import { DEFAULT_REGION } from "../lib/region";
 
 export type ReportLocation = { lat: number; lon: number };
 type Props = { location: ReportLocation; onLocationChange: (location: ReportLocation) => void; onClose: () => void };
@@ -76,7 +77,7 @@ export function ConditionReportForm({ location, onLocationChange, onClose }: Pro
     <div className="condition-heading"><h2 ref={headingRef} id="condition-title" tabIndex={-1}>Report conditions</h2><button type="button" className="condition-close" onClick={onClose} aria-label="Close report form">×</button></div>
     <div className="condition-scroll">
     <form onSubmit={submit}>
-      <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the Mt. Hood reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
+      <div className="condition-location"><p aria-live="polite">{readyLocation}</p><p>Select or change the report location by clicking the map.</p>{!locationSupported ? <p className="condition-error" role="alert">This location is outside the {DEFAULT_REGION === "pnw" ? "Pacific Northwest" : "Mt. Hood"} reporting area. Select a point inside the reporting area to continue.</p> : null}<div className="condition-actions"><button type="button" onClick={() => void handleUseMyLocation()}>Use my location</button></div>{geoMessage ? <p role="status">{geoMessage}</p> : null}</div>
       <label>When did you observe these conditions?<div className="condition-observed-control"><input required type="datetime-local" value={observedAt} onChange={(event) => { setObservedAt(event.target.value); setSubmissionId(""); }} /></div></label>
       <fieldset><legend>Snow coverage <span>(required)</span></legend><div className="condition-choices">{coverage.map(([value, label]) => <label key={value}><input required type="radio" name="coverage" value={value} checked={snowCoverage === value} onChange={() => { setSnowCoverage(value); setSubmissionId(""); }} />{label}</label>)}</div></fieldset>
       <label>Approximate snow depth <span>(optional, inches)</span><input type="number" min="0" max="1000" step="0.5" inputMode="decimal" value={depth} onChange={(event) => { setDepth(event.target.value); setSubmissionId(""); }} /></label>

@@ -1,4 +1,7 @@
+import { DEFAULT_REGION } from "../lib/region";
+
 const repo = "https://github.com/cody-talmadge/snow-coverage";
+const isPnw = DEFAULT_REGION === "pnw";
 
 export function About() {
   const mapUrlSuffix = window.location.search + window.location.hash;
@@ -14,16 +17,16 @@ export function About() {
       </nav>
     </header>
     <div className="about-content">
-      <p className="about-eyebrow">Mt. Hood · Oregon</p>
+      <p className="about-eyebrow">{isPnw ? "Pacific Northwest · Oregon, Washington, and Idaho" : "Mt. Hood · Oregon"}</p>
       <h1>About Winter Terrain</h1>
-      <p className="about-lead">Winter Terrain is an experimental way to explore where snow may be lingering or changing. The current pilot covers Mt. Hood, Oregon.</p>
+      <p className="about-lead">Winter Terrain is an experimental way to explore where snow may be lingering or changing. {isPnw ? "The current region covers Oregon, Washington, and Idaho on a 300 m grid." : "The current pilot covers Mt. Hood, Oregon."}</p>
       <section>
         <h2>Why this map?</h2>
         <p>I built this map to help plan Nordic skiing and gravel rides, and to explore hiking routes as snow melts. The colors show estimated total snow depth, not a field measurement or a guarantee that a route is passable.</p>
       </section>
       <section>
         <h2>Where does the snow estimate come from?</h2>
-        <p>Daily <a href="https://nsidc.org/data/g02158/versions/1">SNODAS</a> snow depth and snow water equivalent data start at roughly 1 km resolution. The model uses <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> elevation and <a href="https://www.mrlc.gov/">NLCD</a> tree canopy to adjust the estimate for terrain on a 30 m grid. That finer grid does not mean snow was measured every 30 m.</p>
+        <p>Daily <a href="https://nsidc.org/data/g02158/versions/1">SNODAS</a> snow depth and snow water equivalent data start at roughly 1 km resolution. The model uses <a href="https://www.usgs.gov/3d-elevation-program">USGS 3DEP</a> elevation and <a href="https://www.mrlc.gov/">NLCD</a> tree canopy to adjust the estimate for terrain on a {isPnw ? "300 m" : "30 m"} grid. That finer grid does not mean snow was measured at every grid cell.</p>
         <p>Forecast frames use <a href="https://www.weather.gov/mdl/ndfd_home">National Weather Service NDFD</a> temperature and precipitation to estimate snowfall and melt. Basemap attribution appears on the map.</p>
       </section>
       <section>
@@ -34,7 +37,7 @@ export function About() {
       <section>
         <h2>Can I rely on a clear road or trail?</h2>
         <p>No. These estimates have not been validated as a local forecast. Snow can vary within a grid cell, and the model does not account for plowing, grooming, closures, road maintenance, or all local conditions. It is not avalanche, road safety, or route guidance. Check current conditions and official road, trail, weather, and avalanche information before going.</p>
-        <p>Coverage is limited to the Mt. Hood pilot area; a transparent or missing layer does not establish that a place is snow-free.</p>
+        <p>{isPnw ? "Coverage is limited to Oregon, Washington, and Idaho; a transparent or missing layer does not establish that a place is snow-free." : "Coverage is limited to the Mt. Hood pilot area; a transparent or missing layer does not establish that a place is snow-free."}</p>
       </section>
       <section>
         <h2>How do I report conditions?</h2>

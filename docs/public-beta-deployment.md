@@ -1,8 +1,22 @@
 # Public beta deployment
 
-This runbook deploys Winter Terrain's Mt. Hood pilot as a small public beta. It uses Cloudflare Pages for the static React UI and same-origin API proxy, Cloud Run for the API and two pipeline jobs, Cloud Storage for private data/control files, and Cloud Scheduler for two-hour forecast refreshes. Terraform manages the GCP resources. Cloudflare Pages and Access are configured in Cloudflare because they are outside the Google provider here.
+This runbook deploys Winter Terrain as a small public beta. It uses Cloudflare Pages for the static React UI and same-origin API proxy, Cloud Run for the API and two pipeline jobs, Cloud Storage for private data/control files, and Cloud Scheduler for two-hour forecast refreshes. Terraform manages the GCP resources. Cloudflare Pages and Access are configured in Cloudflare because they are outside the Google provider here. `snow_region` selects either `mt_hood` or `pnw`; PNW frontend builds also need `VITE_REGION=pnw`.
 
-The snow model and forecast are experimental. This is a deployment path, not a scientific validation sign-off. The public app must retain that qualification and show data freshness. The first release is Mt. Hood, Oregon; it does not default to California because this repository only has Mt. Hood inputs and region configuration.
+The snow model and forecast are experimental. This is a deployment path, not a scientific validation sign-off. The public app must retain that qualification and show data freshness. Terraform now defaults `snow_region` to `pnw`; upload the PNW static data before applying so the new API revision has its region files available. The PNW region uses a 300 m grid.
+
+## Check production job duration
+
+The protected Admin console's Job history shows elapsed pipeline time for both manual and scheduled runs. Cloud Run workers also write a structured `snow_pipeline_job_finished` log entry with `duration_seconds`, `status`, `job_type`, and `region`.
+
+In Cloud Logging Logs Explorer, filter on:
+
+```text
+resource.type="cloud_run_job"
+jsonPayload.event="snow_pipeline_job_finished"
+jsonPayload.region="pnw"
+```
+
+For Cloud Run's execution-level duration and status, open **Cloud Run → Jobs**, select the scheduled or admin job, then select an execution. Google documents the [execution list and details](https://cloud.google.com/run/docs/managing/job-executions) and [job logs](https://cloud.google.com/run/docs/logging#viewing_logs_in_cloud_run).
 
 ## Before starting
 
@@ -24,11 +38,11 @@ gcloud storage buckets create gs://YOUR_UNIQUE_TF_STATE_BUCKET --location=us-wes
 gcloud storage buckets update gs://YOUR_UNIQUE_TF_STATE_BUCKET --versioning
 ```
 
-Run the existing static ingestion and terrain derivation locally, review the generated manifest and outputs, then upload them to the data bucket after Terraform creates it:
+For Mt. Hood, run the default static ingestion and terrain derivation. For PNW, pass `--region pnw` to each pipeline command and review the generated manifest and outputs. Upload the static products after the foundation apply creates the data bucket and before the full apply deploys the PNW API and jobs:
 
 ```sh
-pnpm data:static
-pnpm data:terrain
+pnpm data:pnw:static
+pnpm data:pnw:terrain
 ```
 
 These static inputs are intentionally not in the twice-daily pipeline. Canopy, elevation, aspect, and derived terrain layers should only be regenerated when the upstream source, region grid, or processing code changes.
@@ -84,6 +98,7 @@ Create a Cloudflare Pages project from the repository. Configure:
 - Root directory: `apps/web`
 - Build command: `cd ../.. && pnpm install --frozen-lockfile && pnpm --filter @snow-melt/web build`
 - Build output directory: `dist`
+- The tracked `apps/web/.env.production` sets `VITE_REGION=pnw`; only set this in Pages build settings if overriding the tracked production value.
 - Pages Function binding `API_ORIGIN`: the Terraform `api_url` output (the Cloud Run service URL, no trailing slash)
 - The production style is set in the tracked `apps/web/.env.production` file to `https://tiles.stadiamaps.com/styles/outdoors.json`. You can override `VITE_MAP_STYLE_URL` in the Pages build settings if you choose another style. The production build fails if the effective URL is absent or not HTTPS. Outdoors supplies outdoor-focused vector linework and labels; the app adds a subtle Stadia Terrarium hillshade beneath that linework.
 
@@ -109,13 +124,13 @@ Cloudflare Access must add the signed `Cf-Access-Jwt-Assertion` header on reques
 
 ## 5. Upload static products, trigger the first run, and verify manually
 
-After Terraform outputs the data bucket name, upload the static derivatives. Preserve the `mt_hood/` directory level expected by `SNOW_MELT_STATIC_ROOT`:
+Before the full apply (or before deploying the region change to an existing environment), upload the static derivatives to the existing data bucket. Preserve the `pnw/` directory level expected by `SNOW_MELT_STATIC_ROOT`:
 
 ```sh
-gcloud storage rsync --recursive data/processed/static/mt_hood gs://YOUR_DATA_BUCKET/processed/static/mt_hood
+gcloud storage rsync --recursive data/processed/static/pnw gs://YOUR_DATA_BUCKET/processed/static/pnw
 ```
 
-Then run the scheduled Cloud Run Job once from the Cloud Console or `gcloud run jobs execute snow-melt-scheduled-publish --region=us-west1`. It downloads latest SNODAS inputs, fetches NWS grid data, generates current and available future frames, validates them, uploads an immutable release, and switches the public pointer only after all upload checks succeed. Review Cloud Run logs, the admin run history, source timestamps, public map tiles, point inspection, and the timeline. Manually compare representative locations against observations before presenting the forecast as useful; do not describe the heuristic as validated.
+Then run the scheduled Cloud Run Job once from the Cloud Console or `gcloud run jobs execute snow-melt-scheduled-publish --region=us-west1`. It downloads latest SNODAS inputs, fetches NWS grid data, generates current and available future frames, validates them, uploads an immutable release, and switches the public pointer only after all upload checks succeed. A successful PNW publication is needed before the PNW API has a published map layer. Review Cloud Run logs, the admin run history, source timestamps, public map tiles, point inspection, and the timeline. Manually compare representative locations against observations before presenting the forecast as useful; do not describe the heuristic as validated.
 
 The deployed scheduler runs every two hours. Each refresh reuses the latest SNODAS snapshot until a newer one is available, applies RTMA temperature and MRMS Pass 2 precipitation analyses to elapsed hours, fills gaps using previously saved NDFD inputs, and uses the latest NDFD forecast for future hours. The first refresh may retain the previous publication until observations and a saved bootstrap forecast cover the elapsed period. Failed or incomplete runs retain the prior publication. Weather source intervals and forecast-filled gaps are recorded in the forecast manifest. NDFD QPF coverage can limit the future sequence to less than seven days.
 
@@ -128,7 +143,7 @@ The deployed scheduler runs every two hours. Each refresh reuses the latest SNOD
 - Use the admin console to save model/forecast settings and publish a new current-plus-forecast release. Draft current settings can be previewed without publishing.
 - Keep manual records of validation decisions and known failure cases. The admin UI's last source retrieval time is not a validation claim.
 - Monitor Cloud Run job/service errors, Scheduler delivery, storage growth, and project budget notifications. The API max instance count defaults to one while config writes use a process-level lock. Release cleanup is intentionally not automatic yet because lifecycle deletion must never remove the release currently named by `latest-publication.json`.
-- Re-run static ingestion/terrain derivation only after source/grid/model changes; update the object files under `processed/static/mt_hood` as a separate reviewed operation.
+- Re-run static ingestion/terrain derivation only after source/grid/model changes; update the object files under `processed/static/pnw` as a separate reviewed operation.
 
 ## Limits and launch checks
 
