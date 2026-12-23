@@ -11,7 +11,6 @@ from rasterio.transform import from_bounds
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import reproject
 from shapely.geometry import mapping
-from shapely.ops import transform as transform_geometry
 
 from snow_melt_static.regions import RegionConfig
 

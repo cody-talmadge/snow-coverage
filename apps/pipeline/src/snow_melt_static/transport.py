@@ -7,8 +7,8 @@ import fiona
 from fiona.crs import CRS
 from pyproj import Transformer
 from shapely.geometry import mapping, shape
-from shapely.prepared import prep
 from shapely.ops import transform as transform_geometry
+from shapely.prepared import prep
 
 from snow_melt_static.paths import raw_static_dir
 from snow_melt_static.regions import RegionConfig
