@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -67,7 +68,7 @@ def test_model_steps_split_frame_boundaries_and_preserve_precipitation():
     assert [step["emit_frame"] for step in steps] == [True, False]
 
 
-def test_first_refresh_seeds_forecast_without_changing_publication(monkeypatch, tmp_path):
+def test_first_refresh_fills_elapsed_gap_and_publishes_forecast(monkeypatch, tmp_path):
     import json
     from types import SimpleNamespace
 
@@ -82,7 +83,14 @@ def test_first_refresh_seeds_forecast_without_changing_publication(monkeypatch, 
     current = tmp_path / "current"
     current.mkdir()
     (current / "run_manifest.json").write_text(
-        json.dumps({"sources": [{"source_timestamp": BASE.isoformat()}]})
+        json.dumps(
+            {
+                "run_id": "current-run",
+                "run_timestamp": BASE.isoformat(),
+                "model_version": "test-model",
+                "sources": [{"source_timestamp": BASE.isoformat()}],
+            }
+        )
     )
     pointer = tmp_path / "runs" / "mt_hood" / "latest-publication.json"
     pointer.parent.mkdir(parents=True)
@@ -100,25 +108,51 @@ def test_first_refresh_seeds_forecast_without_changing_publication(monkeypatch, 
             "weather_crs": crs,
         }
     ]
-    monkeypatch.setattr("snow_melt_static.forecast.load_model_config", dict)
+    monkeypatch.setattr(
+        "snow_melt_static.forecast.load_model_config", lambda: {"version": "test-model"}
+    )
     monkeypatch.setattr(
         "snow_melt_static.forecast.load_forecast_config",
-        lambda: {"frame_interval_hours": 12, "forecast_horizon_hours": 168},
+        lambda: {
+            "version": "test-forecast",
+            "frame_interval_hours": 12,
+            "forecast_horizon_hours": 168,
+        },
     )
     monkeypatch.setattr("snow_melt_static.forecast.run_snow_model", lambda *a, **k: current)
     monkeypatch.setattr("snow_melt_static.forecast.utc_now", lambda: now.isoformat())
     monkeypatch.setattr(
         "snow_melt_static.forecast._get_ndfd_intervals",
         lambda *a, **k: (
-            {"retrieval_timestamp": now.isoformat(), "issue_time": now.isoformat()},
+            {
+                "retrieval_timestamp": now.isoformat(),
+                "issue_time": now.isoformat(),
+                "updated_at": None,
+                "grid_data_url": [],
+                "grid_resolution_m": 1000,
+            },
             future,
         ),
     )
     monkeypatch.setattr("snow_melt_static.forecast.get_analyses", lambda *a: ([], grid, crs))
-    with pytest.raises(MissingWeatherError) as error:
-        publish_current_and_forecast(SimpleNamespace(processed_slug="mt_hood"))
-    assert error.value.start == BASE
-    assert json.loads(pointer.read_text()) == {"previous": True}
+    monkeypatch.setattr(
+        "snow_melt_static.forecast._write_forecast_frames",
+        lambda *a, **k: [
+            {
+                "step": 1,
+                "valid_time": (now + timedelta(hours=12)).isoformat(),
+                "path": "frame_01_depth_cm.tif",
+            }
+        ],
+    )
+    monkeypatch.setattr("snow_melt_static.forecast._validate_current_run", lambda *a: None)
+    monkeypatch.setattr("snow_melt_static.forecast._validate_raster_frames", lambda *a: None)
+    published = publish_current_and_forecast(SimpleNamespace(processed_slug="mt_hood"))
+    assert json.loads(pointer.read_text()) == published
+    forecast_manifest = json.loads(Path(published["forecast_manifest_path"]).read_text())
+    assumed_gap = forecast_manifest["forecast_sequence"]["forecast_assumed_gaps"][0]
+    assert assumed_gap["start_time"] == BASE.isoformat()
+    assert assumed_gap["end_time"] == now.isoformat()
     assert len(list((pointer.parent / "weather-inputs").glob("*.npz"))) == 1
 
 
