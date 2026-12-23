@@ -1162,6 +1162,7 @@ def _validate_raster_frames(
             handoff_count += 1
             if valid_time != handoff_time or handoff_count > 1:
                 raise ValueError("Forecast handoff frame time is invalid")
+            previous_regular_time = valid_time
         elif index:
             if valid_time - previous_regular_time != timedelta(hours=interval):
                 raise ValueError("Forecast valid times do not match the configured frame interval")
