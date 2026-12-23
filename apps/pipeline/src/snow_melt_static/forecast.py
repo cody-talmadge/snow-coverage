@@ -33,7 +33,6 @@ from snow_melt_static.snow import run_snow_model
 from snow_melt_static.weather_analysis import get_analyses, weather_grid
 from snow_melt_static.weather_intervals import (
     WeatherInterval,
-    select_elapsed_weather,
     select_elapsed_weather_with_assumptions,
     select_future_weather,
 )
@@ -161,22 +160,23 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     )
     if analysis_transform != transform or analysis_crs != crs:
         raise ValueError("Analysis and forecast weather grids do not match")
-    if future_weather:
-        elapsed = select_elapsed_weather(source_time, weather_start, analyses, saved)
-    else:
-        if analyses:
-            neutral_temperature = np.zeros_like(analyses[0].temperature_c, dtype="float32")
-        elif saved:
-            neutral_temperature = np.zeros_like(saved[0].temperature_c, dtype="float32")
-        else:
-            neutral_temperature = np.zeros(weather_grid(target_path)[0], dtype="float32")
-        elapsed = select_elapsed_weather_with_assumptions(
-            source_time,
-            weather_start,
-            analyses,
-            saved,
-            neutral_temperature,
+    if analyses:
+        neutral_temperature = np.zeros_like(analyses[0].temperature_c, dtype="float32")
+    elif saved:
+        neutral_temperature = np.zeros_like(saved[0].temperature_c, dtype="float32")
+    elif current_future_weather:
+        neutral_temperature = np.zeros_like(
+            current_future_weather[0].temperature_c, dtype="float32"
         )
+    else:
+        neutral_temperature = np.zeros(weather_grid(target_path)[0], dtype="float32")
+    elapsed = select_elapsed_weather_with_assumptions(
+        source_time,
+        weather_start,
+        analyses,
+        saved,
+        neutral_temperature,
+    )
     if not future_weather:
         frame_delta = timedelta(hours=int(forecast_config["frame_interval_hours"]))
         completed_frames = max(0, (weather_start - source_time) // frame_delta)
