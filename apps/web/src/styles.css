@@ -145,7 +145,7 @@ body {
   align-items: center;
   justify-content: flex-start;
   gap: clamp(0.6rem, 2vw, 1.5rem);
-  padding: 0.35rem clamp(0.75rem, 2.5vw, 1.5rem);
+  padding: 0 clamp(0.75rem, 2.5vw, 1.5rem);
   border-bottom: 1px solid rgb(255 255 255 / 12%);
   background: rgb(20 29 30 / 96%);
   color: white;
@@ -154,8 +154,8 @@ body {
 }
 .site-brand { display: inline-flex; flex: none; align-items: center; gap: 0.55rem; color: white; font-size: clamp(1rem, 2.2vw, 1.2rem); font-weight: 760; letter-spacing: -0.035em; text-decoration: none; white-space: nowrap; }
 .site-brand img { display: block; width: 2.15rem; height: 2.15rem; border-radius: 0.55rem; }
-.site-nav-links { display: flex; flex: none; align-items: stretch; gap: 0.15rem; }
-.site-nav-link { display: inline-flex; min-width: 4rem; align-items: center; justify-content: center; padding: 0 0.75rem; border-bottom: 2px solid transparent; color: #b9c6c4; font-size: 0.86rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.site-nav-links { display: flex; flex: none; align-self: stretch; align-items: stretch; gap: 0.15rem; }
+.site-nav-link { display: inline-flex; min-width: 4rem; align-self: stretch; align-items: center; justify-content: center; padding: 0 0.75rem; border-bottom: 2px solid transparent; border-radius: 0.45rem 0.45rem 0 0; color: #b9c6c4; font-size: 0.86rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .site-nav-link:hover { color: white; background: rgb(255 255 255 / 6%); }
 .site-nav-link.is-current { border-bottom-color: #93d8e9; color: white; }
 .site-nav :focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; }
