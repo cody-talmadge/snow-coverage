@@ -7,6 +7,7 @@ from snow_melt_static.weather_intervals import (
     MissingWeatherError,
     WeatherInterval,
     select_elapsed_weather,
+    select_future_weather,
 )
 
 BASE = datetime(2026, 1, 1, tzinfo=UTC)
@@ -37,6 +38,20 @@ def test_newest_available_forecast_is_used_at_each_boundary():
     result = select_elapsed_weather(BASE, BASE + timedelta(hours=3), [], [old, new])
     assert [item.source for item in result] == ["old", "new"]
     assert sum(item.precipitation_mm for item in result) == 5
+
+
+def test_future_weather_extends_tail_with_last_temperature_and_zero_precipitation():
+    last = interval(0, 2, -1, "NWS NDFD", 4)
+    result = select_future_weather(BASE, BASE + timedelta(hours=5), [last], [])
+    assert [(item.start, item.end) for item in result] == [
+        (BASE, BASE + timedelta(hours=2)),
+        (BASE + timedelta(hours=2), BASE + timedelta(hours=5)),
+    ]
+    assert result[-1].source == (
+        "forecast assumption (last available temperature; zero precipitation)"
+    )
+    assert result[-1].temperature_c == last.temperature_c
+    assert result[-1].precipitation_mm == 0
 
 
 def test_missing_interval_is_reported_without_extending_neighbouring_data():

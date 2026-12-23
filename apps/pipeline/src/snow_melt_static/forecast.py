@@ -706,7 +706,7 @@ def _get_ndfd_intervals(
             source = (
                 "forecast assumption (NDFD QPF unavailable; zero precipitation)"
                 if qpf_download_failed
-                else "NWS NDFD (no measurable QPF)"
+                else "forecast assumption (NDFD has no QPF band; zero precipitation)"
             )
         else:
             qpf_array = qpf[qpf_valid]
