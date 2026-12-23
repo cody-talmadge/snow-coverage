@@ -359,8 +359,16 @@ function JobHistory({ jobs }: { jobs: AdminJob[] }) {
   return <div className="space-y-2">{jobs.map((job) => <article key={job.job_id} className="rounded border border-stone-200 p-2 text-xs text-moraine">
     <p className="font-medium text-pine">{job.status.toUpperCase()} · {job.job_id}</p>
     <p>Created {formatDate(job.created_at)} · current {job.current_config_version} · forecast {job.forecast_config_version}</p>
+    {job.duration_seconds !== undefined ? <p>Pipeline duration {formatDuration(job.duration_seconds)}</p> : null}
     {job.error ? <p className="mt-1 whitespace-pre-wrap text-red-800">Last error: {job.error}</p> : null}
   </article>)}</div>;
+}
+
+function formatDuration(totalSeconds: number) {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return minutes ? `${minutes}m ${remainingSeconds}s` : `${seconds}s`;
 }
 
 function currentConfigPayload(config: ModelConfig) {

@@ -27,6 +27,7 @@ COOKIE_NAME = "snow_admin_session"
 SESSION_SECONDS = 8 * 60 * 60
 CONFIG_LOCK = threading.Lock()
 JOB_LOCK = threading.Lock()
+REGION = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
 
 
 def utc_now() -> str:
@@ -314,7 +315,7 @@ def _run_history_record(run_dir: Path, manifest: dict[str, Any]) -> dict[str, An
 
 
 def _recent_runs() -> list[dict[str, Any]]:
-    root = get_data_root() / "runs" / "mt_hood"
+    root = get_data_root() / "runs" / REGION
     if not root.is_dir():
         return []
     manifests: list[dict[str, Any]] = []
@@ -330,7 +331,7 @@ def _recent_runs() -> list[dict[str, Any]]:
 
 
 def _static_sources() -> dict[str, Any]:
-    manifest_path = get_data_root() / "processed" / "static" / "mt_hood" / "static_manifest.json"
+    manifest_path = get_data_root() / "processed" / "static" / REGION / "static_manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -557,10 +558,11 @@ def _pipeline_executable() -> Path:
 
 def _pipeline_command() -> list[str]:
     executable = _pipeline_executable()
-    return [str(executable), "-m", "snow_melt_static.cli", "publish-sequence", "--region", "mt_hood"]
+    return [str(executable), "-m", "snow_melt_static.cli", "publish-sequence", "--region", REGION]
 
 
 def _run_job(job_id: str) -> None:
+    started_monotonic = time.monotonic()
     path = _jobs_dir() / f"{job_id}.json"
     job = json.loads(path.read_text(encoding="utf-8"))
     job.update({"status": "running", "started_at": utc_now()})
@@ -617,6 +619,7 @@ def _run_job(job_id: str) -> None:
     finally:
         job.pop("pid", None)
         job.pop("created_epoch", None)
+        job["duration_seconds"] = round(time.monotonic() - started_monotonic, 3)
         _write_job(job)
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import shutil
 import ssl
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from urllib.error import URLError
@@ -25,15 +26,26 @@ def download_to_cache(source: StaticSource, filename: str | None = None, refresh
 
 def _download(url: str, target: Path) -> None:
     context = ssl.create_default_context(cafile=certifi.where())
-    try:
-        with urlopen(url, timeout=60, context=context) as response, target.open("wb") as handle:
-            shutil.copyfileobj(response, handle)
-    except URLError as exc:
-        if isinstance(exc.reason, ssl.SSLCertVerificationError):
-            raise RuntimeError(  # noqa: TRY004 - certificate failures are runtime network errors.
-                f"TLS certificate verification failed for {url}: {exc.reason}"
-            ) from exc
-        raise
+    temporary = target.with_name(f".{target.name}.part")
+    for attempt in range(4):
+        try:
+            with urlopen(url, timeout=120, context=context) as response, temporary.open("wb") as handle:
+                shutil.copyfileobj(response, handle)
+            temporary.replace(target)
+            return
+        except URLError as exc:
+            temporary.unlink(missing_ok=True)
+            if isinstance(exc.reason, ssl.SSLCertVerificationError):
+                raise RuntimeError(  # noqa: TRY004 - certificate failures are runtime network errors.
+                    f"TLS certificate verification failed for {url}: {exc.reason}"
+                ) from exc
+            if attempt == 3:
+                raise
+        except TimeoutError:
+            temporary.unlink(missing_ok=True)
+            if attempt == 3:
+                raise
+        time.sleep(2**attempt)
 
 
 def extract_first_matching(

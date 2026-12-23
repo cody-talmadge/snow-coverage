@@ -35,6 +35,7 @@ export type AdminJob = {
   created_at: string;
   started_at?: string;
   finished_at?: string;
+  duration_seconds?: number;
   current_config_version: string;
   forecast_config_version: string;
   error: string | null;

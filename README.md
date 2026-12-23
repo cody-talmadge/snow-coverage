@@ -1,6 +1,6 @@
 # Winter Terrain
 
-Explore estimated snow depth and how it may change as snow melts or new snow falls. The current pilot covers Mt. Hood, Oregon.
+Explore estimated snow depth and how it may change as snow melts or new snow falls. The Mt. Hood pilot remains available, and the project now includes a Pacific Northwest region spanning Oregon, Washington, and Idaho. The PNW uses a 300 m analysis grid as an initial regional-scale configuration; Mt. Hood remains at 30 m.
 
 <h3 align="center"><a href="https://winterterrain.com/">Open Winter Terrain →</a></h3>
 
@@ -14,9 +14,11 @@ I built this to plan cross-country ski and gravel bike routes around Mt. Hood. S
 
 The [About page](https://winterterrain.com/about) explains the data, refresh timing, and limits. For feedback or problem reports, use [GitHub issues](https://github.com/cody-talmadge/snow-coverage/issues); reports there are public.
 
-The map covers the Mt. Hood pilot area, not every route or road. It does not model road maintenance, plowing, grooming, or closures. Check current conditions and official road, trail, weather, and avalanche information before heading out.
+The selected region covers either the Mt. Hood pilot or Oregon, Washington, and Idaho; neither is a complete route or road condition map. The model does not include road maintenance, plowing, grooming, or closures. Check current conditions and official road, trail, weather, and avalanche information before heading out.
 
 Use **Report conditions** on the map to submit a private field observation. Reports are visible to the site owner in the protected Admin panel. See [condition reports and deployment](docs/condition-reports.md) for privacy, storage, cost assumptions, and setup.
+
+To target the PNW locally, set `SNOW_MELT_REGION=pnw` for the API and `VITE_REGION=pnw` for the web build. Pipeline commands accept `--region pnw`, for example `python -m snow_melt_static.cli ingest --region pnw`. The first full PNW static ingest downloads 1-arc-second USGS DEM tiles and Oregon, Washington, and Idaho OpenStreetMap extracts; keep enough disk space for the source cache and derived rasters.
 
 ## Architecture
 

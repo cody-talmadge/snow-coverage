@@ -1,5 +1,6 @@
 project_id                       = "your-existing-gcp-project"
 region                           = "us-west1"
+snow_region                      = "pnw"
 name_prefix                      = "snow-melt"
 api_image                        = "us-west1-docker.pkg.dev/your-existing-gcp-project/snow-melt-containers/api:sha"
 worker_image                     = "us-west1-docker.pkg.dev/your-existing-gcp-project/snow-melt-containers/worker:sha"

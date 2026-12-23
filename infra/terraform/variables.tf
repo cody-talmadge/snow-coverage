@@ -9,6 +9,16 @@ variable "region" {
   default     = "us-west1"
 }
 
+variable "snow_region" {
+  description = "Snow model region id. Production defaults to the PNW region."
+  type        = string
+  default     = "pnw"
+  validation {
+    condition     = contains(["mt_hood", "pnw"], var.snow_region)
+    error_message = "snow_region must be mt_hood or pnw."
+  }
+}
+
 variable "firestore_location" {
   description = "Firestore database location; must be selected before first apply because it cannot be changed later."
   type        = string

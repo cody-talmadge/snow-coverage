@@ -18,7 +18,9 @@ TERRAIN_OUTPUTS = {
 }
 
 
-def derive_terrain(dem_path: Path, output_dir: Path) -> dict[str, Path]:
+def derive_terrain(
+    dem_path: Path, output_dir: Path, cell_size_m: float = 30.0
+) -> dict[str, Path]:
     output_dir.mkdir(parents=True, exist_ok=True)
     with rasterio.open(dem_path) as dem:
         elevation = dem.read(1).astype("float32")
@@ -30,7 +32,7 @@ def derive_terrain(dem_path: Path, output_dir: Path) -> dict[str, Path]:
         nodata_mask |= elevation == dem_nodata
     nodata_mask |= ~np.isfinite(elevation)
 
-    slope, aspect = horn_slope_aspect(elevation, nodata_mask, 30.0)
+    slope, aspect = horn_slope_aspect(elevation, nodata_mask, cell_size_m)
     aspect_radians = np.deg2rad(aspect)
     northness = np.cos(aspect_radians).astype("float32")
     northness[aspect == NODATA_FLOAT] = NODATA_FLOAT

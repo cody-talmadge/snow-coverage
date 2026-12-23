@@ -1,4 +1,5 @@
-import { MT_HOOD_CENTER, MT_HOOD_INITIAL_ZOOM } from "./mapStyle";
+import { MT_HOOD_CENTER, MT_HOOD_INITIAL_ZOOM, PNW_CENTER, PNW_INITIAL_ZOOM } from "./mapStyle";
+import { DEFAULT_REGION } from "./region";
 
 export type MapLocation = { center: [number, number]; zoom: number };
 
@@ -14,7 +15,9 @@ export function parseMapLocation(hash: string): MapLocation | null {
 }
 
 export function getInitialMapLocation(hash: string): MapLocation {
-  return parseMapLocation(hash) ?? { center: MT_HOOD_CENTER, zoom: MT_HOOD_INITIAL_ZOOM };
+  return parseMapLocation(hash) ?? (DEFAULT_REGION === "pnw"
+    ? { center: PNW_CENTER, zoom: PNW_INITIAL_ZOOM }
+    : { center: MT_HOOD_CENTER, zoom: MT_HOOD_INITIAL_ZOOM });
 }
 
 export function formatMapLocation(zoom: number, lat: number, lon: number): string {
