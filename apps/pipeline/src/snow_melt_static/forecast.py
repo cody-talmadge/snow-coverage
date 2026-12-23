@@ -45,6 +45,7 @@ NDFD_GRIB_BASES = (
     "https://tgftp.nws.noaa.gov/SL.us008001/ST.opnl/DF.gr2/DC.ndfd/AR.conus/VP.004-007",
 )
 NWS_USER_AGENT = os.getenv("SNOW_MELT_NWS_USER_AGENT", "snow-melt-admin-console/0.1")
+MAX_SPATIAL_NODATA_FRACTION = 0.001
 
 
 def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
@@ -253,6 +254,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "retrieval_timestamp": nws["retrieval_timestamp"],
             "field_issue_times": nws.get("field_issue_times", {}),
             "download_errors": nws.get("download_errors", []),
+            "spatial_nodata_fill_counts": nws.get("spatial_nodata_fill_counts", {}),
             "source": (
                 "NWS NDFD CONUS GRIB2"
                 if any(item.source == "NWS NDFD" for item in future_weather)
@@ -548,6 +550,10 @@ def _get_ndfd_intervals(
         fields: dict[str, dict[datetime, np.ndarray]] = {"temp": {}, "qpf": {}}
         issue_times: list[datetime] = []
         field_issue_times: dict[str, set[datetime]] = {"temp": set(), "qpf": set()}
+        spatial_nodata_fill_counts = {"temp": 0, "qpf": 0}
+        model_cell_count = int(model_mask.sum())
+        if model_cell_count == 0:
+            raise ValueError("Static DEM mask has no valid NDFD weather grid cells")
         grid_resolution = None
         for name, path, _ in paths:
             if not path.is_file():
@@ -606,6 +612,7 @@ def _get_ndfd_intervals(
         "weather_transform": coarse_transform,
         "weather_crs": target_crs,
         "download_errors": download_errors,
+        "spatial_nodata_fill_counts": spatial_nodata_fill_counts,
     }
     if not temperature or not qpf:
         return nws_metadata, []
@@ -631,14 +638,25 @@ def _get_ndfd_intervals(
         qpf_array = qpf[qpf_valid]
         temp_invalid = ~np.isfinite(temp_array) | (temp_array == NODATA_FLOAT)
         qpf_invalid = ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
-        if np.any(temp_invalid & model_mask) or np.any(qpf_invalid & model_mask):
+        temp_missing = temp_invalid & model_mask
+        qpf_missing = qpf_invalid & model_mask
+        if (
+            temp_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION
+            or qpf_missing.sum() / model_cell_count > MAX_SPATIAL_NODATA_FRACTION
+        ):
             begin = end
             continue
-        # GRIB coverage stops at the CONUS boundary, while the DEM grid is a
-        # rectangle around the configured states. Outside the valid DEM mask,
-        # use neutral weather so off-domain nodata cannot discard all intervals.
-        temp_array = np.where(model_mask, temp_array, 0).astype("float32")
-        qpf_array = np.where(model_mask, qpf_array, 0).astype("float32")
+        spatial_nodata_fill_counts["temp"] = max(
+            spatial_nodata_fill_counts["temp"], int(temp_missing.sum())
+        )
+        spatial_nodata_fill_counts["qpf"] = max(
+            spatial_nodata_fill_counts["qpf"], int(qpf_missing.sum())
+        )
+        # NDFD can have sparse holes inside the PNW mask as well as nodata
+        # outside the rectangular model domain. Fill only sparse holes with
+        # neutral weather and reject intervals with wider missing coverage.
+        temp_array = np.where(model_mask & ~temp_invalid, temp_array, 0).astype("float32")
+        qpf_array = np.where(model_mask & ~qpf_invalid, qpf_array, 0).astype("float32")
         intervals.append(
             {
                 "start_time": begin.isoformat().replace("+00:00", "Z"),
