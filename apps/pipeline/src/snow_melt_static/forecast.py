@@ -87,8 +87,8 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         raise ValueError("NDFD forecast is missing an issue time")
     if future and datetime.fromisoformat(nws["issue_time"]).astimezone(UTC) > weather_start:
         raise ValueError("NDFD issue time is later than the forecast handoff")
-    transform = nws["weather_transform"]
-    crs = nws["weather_crs"]
+    transform = future[0]["weather_transform"] if future else nws["weather_transform"]
+    crs = future[0]["weather_crs"] if future else nws["weather_crs"]
     forecast_end = weather_start + timedelta(hours=int(forecast_config["forecast_horizon_hours"]))
     saved = load_forecasts(region.processed_slug, transform, crs, source_time, forecast_end)
     acquired = datetime.fromisoformat(nws["retrieval_timestamp"]).astimezone(UTC)
