@@ -137,12 +137,18 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     def describe(item, kind):
         observed = item.source == "RTMA/MRMS"
         issue_time = None if observed else item.issue_time.isoformat()
+        if "forecast gap assumption" in item.source:
+            weather_kind = "forecast_assumption"
+        elif "(saved forecast)" in item.source:
+            weather_kind = "forecast_fill"
+        else:
+            weather_kind = kind
         return {
             "start_time": item.start.isoformat(),
             "end_time": item.end.isoformat(),
             "source": item.source,
             "issue_time": issue_time,
-            "kind": "forecast_fill" if "(saved forecast)" in item.source else kind,
+            "kind": weather_kind,
         }
 
     provenance = [
@@ -228,10 +234,18 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
                 },
             ],
             "unmodeled_gap_seconds": 0,
-            "gap_assumption": None,
+            "gap_assumption": (
+                "For missing future NDFD intervals before later available data, "
+                "use the next available forecast temperature and assume zero precipitation."
+                if any(item["kind"] == "forecast_assumption" for item in provenance)
+                else None
+            ),
             "weather_provenance": provenance,
             "forecast_filled_gaps": [
                 item for item in provenance if item["kind"] == "forecast_fill"
+            ],
+            "forecast_assumed_gaps": [
+                item for item in provenance if item["kind"] == "forecast_assumption"
             ],
         },
         "frames": frame_metadata,

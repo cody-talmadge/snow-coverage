@@ -193,6 +193,9 @@ def _forecast_frame_label(frame: dict[str, Any], sequence: dict[str, Any]) -> st
             if any(datetime.fromisoformat(gap["start_time"]) < valid for gap in gaps):
                 return "Estimate with forecast-filled weather"
             return "Analysis-based estimate"
+        assumed_gaps = sequence.get("forecast_assumed_gaps") or []
+        if any(datetime.fromisoformat(gap["start_time"]) < valid for gap in assumed_gaps):
+            return "Forecast with assumed weather"
     except (KeyError, TypeError, ValueError):
         pass
     return "Forecast"
@@ -233,6 +236,7 @@ def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
         "analysisSources": sequence.get("analysis_sources", []),
         "weatherProvenance": sequence.get("weather_provenance", []),
         "forecastFilledGaps": sequence.get("forecast_filled_gaps", []),
+        "forecastAssumedGaps": sequence.get("forecast_assumed_gaps", []),
         "frameIntervalHours": interval_hours,
         "currentRunTimestamp": manifest.get("run_timestamp"),
         "horizonHours": sequence.get("forecast_horizon_hours"),
