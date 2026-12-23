@@ -331,7 +331,7 @@ function MapApp() {
       <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} reportSelection={reportMode || Boolean(reportLocation)} reportLocation={reportLocation} onReportLocation={handleReportMapPoint} />
       <AdminConsole />
 
-      <header className="site-nav absolute inset-x-0 top-0 z-10">
+      <header className="site-nav fixed inset-x-0 top-0 z-10">
         <a className="site-brand" href={`/${mapUrlSuffix}`} aria-label="Winter Terrain map">
           <img src="/favicon.svg" alt="" width="40" height="40" />
           <span>Winter Terrain</span>
