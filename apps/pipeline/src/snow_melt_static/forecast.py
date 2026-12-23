@@ -55,6 +55,47 @@ def publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         return _publish_current_and_forecast(region)
 
 
+def _fill_sparse_grid_nodata(
+    values: np.ndarray, invalid: np.ndarray, model_mask: np.ndarray
+) -> tuple[np.ndarray | None, int]:
+    """Fill sparse in-domain holes by iteratively averaging valid neighbors."""
+    filled = values.astype("float32", copy=True)
+    missing = invalid & model_mask
+    initial_missing_count = int(missing.sum())
+    known = model_mask & ~invalid
+    height, width = filled.shape
+
+    while np.any(missing):
+        padded_values = np.pad(filled, 1, mode="constant")
+        padded_known = np.pad(known, 1, mode="constant", constant_values=False)
+        neighbor_sum = np.zeros(filled.shape, dtype="float32")
+        neighbor_count = np.zeros(filled.shape, dtype="uint8")
+        for row_offset in range(3):
+            for column_offset in range(3):
+                if row_offset == 1 and column_offset == 1:
+                    continue
+                neighbor_known = padded_known[
+                    row_offset : row_offset + height,
+                    column_offset : column_offset + width,
+                ]
+                neighbor_values = padded_values[
+                    row_offset : row_offset + height,
+                    column_offset : column_offset + width,
+                ]
+                neighbor_sum += np.where(neighbor_known, neighbor_values, 0)
+                neighbor_count += neighbor_known
+
+        can_fill = missing & (neighbor_count > 0)
+        if not np.any(can_fill):
+            return None, initial_missing_count
+        filled[can_fill] = neighbor_sum[can_fill] / neighbor_count[can_fill]
+        known |= can_fill
+        missing &= ~can_fill
+
+    filled[~model_mask] = 0
+    return filled, initial_missing_count
+
+
 def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     current_config = load_model_config()
     forecast_config = load_forecast_config()
@@ -646,17 +687,26 @@ def _get_ndfd_intervals(
         ):
             begin = end
             continue
+        temp_filled, temp_fill_count = _fill_sparse_grid_nodata(
+            temp_array, temp_invalid, model_mask
+        )
+        qpf_filled, qpf_fill_count = _fill_sparse_grid_nodata(
+            qpf_array, qpf_invalid, model_mask
+        )
+        if temp_filled is None or qpf_filled is None:
+            begin = end
+            continue
         spatial_nodata_fill_counts["temp"] = max(
-            spatial_nodata_fill_counts["temp"], int(temp_missing.sum())
+            spatial_nodata_fill_counts["temp"], temp_fill_count
         )
         spatial_nodata_fill_counts["qpf"] = max(
-            spatial_nodata_fill_counts["qpf"], int(qpf_missing.sum())
+            spatial_nodata_fill_counts["qpf"], qpf_fill_count
         )
         # NDFD can have sparse holes inside the PNW mask as well as nodata
-        # outside the rectangular model domain. Fill only sparse holes with
-        # neutral weather and reject intervals with wider missing coverage.
-        temp_array = np.where(model_mask & ~temp_invalid, temp_array, 0).astype("float32")
-        qpf_array = np.where(model_mask & ~qpf_invalid, qpf_array, 0).astype("float32")
+        # outside the rectangular model domain. Fill sparse holes from adjacent
+        # valid cells and reject intervals with wider missing coverage.
+        temp_array = temp_filled
+        qpf_array = qpf_filled
         intervals.append(
             {
                 "start_time": begin.isoformat().replace("+00:00", "Z"),
