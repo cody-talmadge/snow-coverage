@@ -94,3 +94,61 @@ def select_elapsed_weather(
             )
         )
     return selected
+
+
+def select_future_weather(
+    start: datetime,
+    end: datetime,
+    current_forecasts: list[WeatherInterval],
+    saved_forecasts: list[WeatherInterval],
+) -> list[WeatherInterval]:
+    """Prefer the latest NDFD data, filling only covered gaps from saved runs.
+
+    The return value is the contiguous prefix beginning at ``start``. A missing
+    interval ends the sequence; later weather is never stitched across a gap.
+    Saved inputs must have been issued and available before the current run.
+    """
+    if start.utcoffset() is None or end.utcoffset() is None:
+        raise ValueError("coverage times must be timezone-aware")
+    if end < start:
+        raise ValueError("coverage end precedes start")
+
+    saved = [
+        item
+        for item in saved_forecasts
+        if item.issue_time <= start and (item.available_time or item.issue_time) <= start
+    ]
+    boundaries = {start, end}
+    for item in current_forecasts + saved:
+        if item.start < end and item.end > start:
+            boundaries.add(max(start, item.start))
+            boundaries.add(min(end, item.end))
+
+    selected: list[WeatherInterval] = []
+    for begin, finish in pairwise(sorted(boundaries)):
+        current = [
+            item for item in current_forecasts if item.start <= begin and item.end >= finish
+        ]
+        previous = [item for item in saved if item.start <= begin and item.end >= finish]
+        choices = [(item, False) for item in current] or [(item, True) for item in previous]
+        if not choices:
+            break
+        item, from_saved = max(
+            choices,
+            key=lambda choice: (
+                choice[0].issue_time,
+                choice[0].available_time or choice[0].issue_time,
+            ),
+        )
+        fraction = (finish - begin).total_seconds() / (item.end - item.start).total_seconds()
+        source = f"{item.source} (saved forecast)" if from_saved else item.source
+        selected.append(
+            replace(
+                item,
+                start=begin,
+                end=finish,
+                source=source,
+                precipitation_mm=item.precipitation_mm * fraction,
+            )
+        )
+    return selected

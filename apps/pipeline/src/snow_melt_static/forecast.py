@@ -31,7 +31,11 @@ from snow_melt_static.raster import (
 from snow_melt_static.regions import RegionConfig
 from snow_melt_static.snow import run_snow_model
 from snow_melt_static.weather_analysis import get_analyses
-from snow_melt_static.weather_intervals import WeatherInterval, select_elapsed_weather
+from snow_melt_static.weather_intervals import (
+    WeatherInterval,
+    select_elapsed_weather,
+    select_future_weather,
+)
 from snow_melt_static.weather_store import encode_forecast, load_forecasts, save_forecast
 
 NWS_POINT_URL = "https://api.weather.gov/points/45.5,-121.85"
@@ -78,22 +82,17 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         anchor=source_time,
         target_path=target_path,
     )
-    if not future:
-        return _publish_current_only(
-            region,
-            current_dir,
-            current_manifest,
-            "NDFD forecast does not cover the first future interval",
-        )
-    if not nws.get("issue_time"):
+    if future and not nws.get("issue_time"):
         raise ValueError("NDFD forecast is missing an issue time")
-    if datetime.fromisoformat(nws["issue_time"]).astimezone(UTC) > weather_start:
+    if future and datetime.fromisoformat(nws["issue_time"]).astimezone(UTC) > weather_start:
         raise ValueError("NDFD issue time is later than the forecast handoff")
-    transform, crs = future[0]["weather_transform"], future[0]["weather_crs"]
-    saved = load_forecasts(region.processed_slug, transform, crs, source_time, weather_start)
+    transform = future[0]["weather_transform"] if future else nws["weather_transform"]
+    crs = future[0]["weather_crs"] if future else nws["weather_crs"]
+    forecast_end = weather_start + timedelta(hours=int(forecast_config["forecast_horizon_hours"]))
+    saved = load_forecasts(region.processed_slug, transform, crs, source_time, forecast_end)
     acquired = datetime.fromisoformat(nws["retrieval_timestamp"]).astimezone(UTC)
     issue = nws.get("issue_time") or nws["retrieval_timestamp"]
-    future_weather = [
+    current_future_weather = [
         WeatherInterval(
             datetime.fromisoformat(item["start_time"]),
             datetime.fromisoformat(item["valid_time"]),
@@ -105,9 +104,25 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         )
         for item in future
     ]
-    # Seed the cache even when the first refresh cannot bridge the past. This
-    # does not change the public pointer; later runs can use the saved hours.
-    save_forecast(region.processed_slug, encode_forecast(future_weather, transform, crs), acquired)
+    if current_future_weather:
+        save_forecast(
+            region.processed_slug,
+            encode_forecast(current_future_weather, transform, crs),
+            acquired,
+        )
+    future_weather = select_future_weather(
+        weather_start, forecast_end, current_future_weather, saved
+    )
+    if not future_weather:
+        return _publish_current_only(
+            region,
+            current_dir,
+            current_manifest,
+            "No current or saved NDFD intervals cover the first future interval",
+        )
+    nws["issue_time"] = nws.get("issue_time") or max(
+        item.issue_time for item in future_weather
+    ).isoformat().replace("+00:00", "Z")
     analyses, analysis_transform, analysis_crs = get_analyses(
         source_time, weather_start, target_path
     )
@@ -127,7 +142,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "end_time": item.end.isoformat(),
             "source": item.source,
             "issue_time": issue_time,
-            "kind": kind,
+            "kind": "forecast_fill" if "(saved forecast)" in item.source else kind,
         }
 
     provenance = [
@@ -507,6 +522,8 @@ def _get_ndfd_intervals(
         "retrieval_timestamp": utc_now(),
         "grid_data_url": list(NDFD_GRIB_BASES),
         "grid_resolution_m": grid_resolution,
+        "weather_transform": coarse_transform,
+        "weather_crs": target_crs,
     }
     if not temperature or not qpf:
         return nws_metadata, []
@@ -526,13 +543,15 @@ def _get_ndfd_intervals(
         )
         temperature_valid = min(temperature, key=lambda valid: abs((valid - begin).total_seconds()))
         if qpf_valid is None or abs((temperature_valid - begin).total_seconds()) > 3 * 3600:
-            break
+            begin = end
+            continue
         temp_array = temperature[temperature_valid]
         qpf_array = qpf[qpf_valid]
         if np.any(~np.isfinite(temp_array) | (temp_array == NODATA_FLOAT)) or np.any(
             ~np.isfinite(qpf_array) | (qpf_array == NODATA_FLOAT) | (qpf_array < 0)
         ):
-            break
+            begin = end
+            continue
         intervals.append(
             {
                 "start_time": begin.isoformat().replace("+00:00", "Z"),
