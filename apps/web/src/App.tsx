@@ -331,10 +331,15 @@ function MapApp() {
       <MapView snowTileUrl={snowTileUrl} nextSnowTileUrl={nextSnowTileUrl} onInspect={handleInspect} onHover={handleHover} onTileStatus={onTileStatus} reportSelection={reportMode || Boolean(reportLocation)} reportLocation={reportLocation} onReportLocation={handleReportMapPoint} />
       <AdminConsole />
 
-      <header className="snow-map-brand absolute left-3 top-3 z-10 sm:left-5 sm:top-5">
-        <a className="map-brand-link" href={`/about${mapUrlSuffix}`} aria-label="About Winter Terrain" title="About Winter Terrain">
-          <img src="/favicon.svg" alt="" width="48" height="48" />
+      <header className="site-nav absolute inset-x-0 top-0 z-10">
+        <a className="site-brand" href={`/${mapUrlSuffix}`} aria-label="Winter Terrain map">
+          <img src="/favicon.svg" alt="" width="40" height="40" />
+          <span>Winter Terrain</span>
         </a>
+        <nav className="site-nav-links" aria-label="Main navigation">
+          <a className="site-nav-link is-current" href={`/${mapUrlSuffix}`} aria-current="page">Map</a>
+          <a className="site-nav-link" href={`/about${mapUrlSuffix}`}>About</a>
+        </nav>
       </header>
       {reportMode ? <div className="report-instruction" role="status"><span>Select the location where you observed conditions.</span><button type="button" onClick={() => setReportMode(false)}>Cancel</button></div> : null}
       {reportLocation && !reportMode ? <div className="condition-overlay"><ConditionReportForm location={reportLocation} onLocationChange={(point) => handleReportMapPoint(point.lat, point.lon)} onClose={() => { setReportLocation(null); }} /></div> : null}

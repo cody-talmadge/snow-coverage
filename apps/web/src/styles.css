@@ -132,11 +132,33 @@ body {
 
 .snow-bottom-stack { display: flex; flex-direction: column; gap: 0.55rem; }
 
-.snow-map-header { max-width: calc(100% - 5rem); padding: 0.75rem 1rem; }
-.snow-map-brand { width: 3rem; height: 3rem; padding: 0; }
-.map-brand-link { display: grid; width: 100%; height: 100%; place-items: center; border-radius: 0.7rem; }
-.map-brand-link img { display: block; width: 3rem; height: 3rem; border-radius: 0.75rem; }
-.map-brand-link:focus-visible { outline: 3px solid #9bd8ea; outline-offset: 3px; }
+.site-nav {
+  box-sizing: border-box;
+  display: flex;
+  min-height: 4.5rem;
+  align-items: center;
+  gap: clamp(1rem, 4vw, 3.5rem);
+  padding: 0.55rem clamp(0.85rem, 3vw, 2rem);
+  border-bottom: 1px solid rgb(255 255 255 / 12%);
+  background: rgb(20 29 30 / 96%);
+  color: white;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 18%);
+  backdrop-filter: blur(16px);
+}
+.site-brand { display: inline-flex; flex: none; align-items: center; gap: 0.65rem; color: white; font-size: clamp(1rem, 2.5vw, 1.3rem); font-weight: 760; letter-spacing: -0.035em; text-decoration: none; }
+.site-brand img { display: block; width: 2.5rem; height: 2.5rem; border-radius: 0.65rem; }
+.site-nav-links { display: flex; height: 100%; align-items: stretch; gap: 0.25rem; }
+.site-nav-link { display: inline-flex; min-width: 4.5rem; align-items: center; justify-content: center; padding: 0 0.95rem; border-bottom: 2px solid transparent; color: #b9c6c4; font-size: 0.9rem; font-weight: 650; text-decoration: none; }
+.site-nav-link:hover { color: white; background: rgb(255 255 255 / 6%); }
+.site-nav-link.is-current { border-bottom-color: #93d8e9; color: white; }
+.site-nav :focus-visible { outline: 2px solid #9bd8ea; outline-offset: 3px; }
+.about-site-nav { position: sticky; top: 0; z-index: 5; }
+@media (max-width: 520px) {
+  .site-nav { min-height: 4rem; justify-content: space-between; padding-inline: 0.75rem; }
+  .site-brand { gap: 0.45rem; font-size: 0.95rem; }
+  .site-brand img { width: 2.1rem; height: 2.1rem; }
+  .site-nav-link { min-width: 3rem; padding-inline: 0.6rem; font-size: 0.82rem; }
+}
 
 .snow-inspect-popup {
   position: relative;
