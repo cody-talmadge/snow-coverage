@@ -385,7 +385,7 @@ function MapApp() {
           </div>
         ) : (
           <div role="status" className="text-xs text-white/80">
-            {metadataLoading || forecastLoading ? "Loading snow data…" : clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "Forecast frames are all in the future; showing the latest available snow estimate." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale ? "Forecast unavailable. Showing the latest estimate." : "Showing the latest snow estimate."}
+            {metadataLoading || forecastLoading ? "Loading snow data…" : clockSelection.expired && !clockSelection.allFuture ? `Latest estimate from ${formatTime(clockSelection.expired.validTime)}; ${Math.max(0, Math.floor((now - Date.parse(clockSelection.expired.validTime!)) / 3_600_000))} hours old. Data may be out of date.` : clockSelection.allFuture ? "Forecast frames are all in the future; showing the latest available snow estimate." : metadataError ? "Snow data could not be loaded." : !metadata?.runTimestamp ? "No current snow run is available yet." : forecastError || stale || (forecast && !forecast.available) ? "Forecast unavailable. Showing the latest estimate." : "Showing the latest snow estimate."}
           </div>
         )}
         {tileStatus === "error" ? <p role="alert" className="mt-2 text-xs text-amber-200">Map layer unavailable. The previous image may still be displayed.</p> : null}
