@@ -30,7 +30,7 @@ from snow_melt_static.raster import (
 )
 from snow_melt_static.regions import RegionConfig
 from snow_melt_static.snow import run_snow_model
-from snow_melt_static.weather_analysis import get_analyses
+from snow_melt_static.weather_analysis import get_analyses, weather_grid
 from snow_melt_static.weather_intervals import (
     WeatherInterval,
     select_elapsed_weather,
@@ -113,22 +113,49 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     future_weather = select_future_weather(
         weather_start, forecast_end, current_future_weather, saved
     )
-    if not future_weather:
-        return _publish_current_only(
-            region,
-            current_dir,
-            current_manifest,
-            "No current or saved NDFD intervals cover the first future interval",
-        )
-    nws["issue_time"] = nws.get("issue_time") or max(
-        item.issue_time for item in future_weather
-    ).isoformat().replace("+00:00", "Z")
     analyses, analysis_transform, analysis_crs = get_analyses(
         source_time, weather_start, target_path
     )
     if analysis_transform != transform or analysis_crs != crs:
         raise ValueError("Analysis and forecast weather grids do not match")
     elapsed = select_elapsed_weather(source_time, weather_start, analyses, saved)
+    if not future_weather:
+        frame_delta = timedelta(hours=int(forecast_config["frame_interval_hours"]))
+        completed_frames = max(0, (weather_start - source_time) // frame_delta)
+        next_frame_time = source_time + (completed_frames + 1) * frame_delta
+        if next_frame_time <= weather_start or next_frame_time > forecast_end:
+            return _publish_current_only(
+                region,
+                current_dir,
+                current_manifest,
+                "Forecast horizon has no future intervals",
+            )
+        latest_analysis = next(
+            (item for item in reversed(elapsed) if item.source == "RTMA/MRMS"), None
+        )
+        if latest_analysis is None:
+            shape, _, _ = weather_grid(target_path)
+            temperature = np.zeros(shape, dtype="float32")
+            persistence_source = "forecast assumption (neutral temperature; zero precipitation)"
+        else:
+            temperature = latest_analysis.temperature_c
+            persistence_source = (
+                "forecast assumption (last observed temperature; zero precipitation)"
+            )
+        future_weather = [
+            WeatherInterval(
+                weather_start,
+                next_frame_time,
+                acquired,
+                persistence_source,
+                temperature,
+                temperature * 0,
+                acquired,
+            )
+        ]
+    nws["issue_time"] = nws.get("issue_time") or max(
+        item.issue_time for item in future_weather
+    ).isoformat().replace("+00:00", "Z")
     weather = elapsed + future_weather
     intervals = _weather_model_intervals(
         weather, source_time, forecast_config, transform, crs, weather_start
@@ -137,7 +164,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     def describe(item, kind):
         observed = item.source == "RTMA/MRMS"
         issue_time = None if observed else item.issue_time.isoformat()
-        if "forecast gap assumption" in item.source:
+        if "forecast assumption" in item.source:
             weather_kind = "forecast_assumption"
         elif "(saved forecast)" in item.source:
             weather_kind = "forecast_fill"
@@ -209,7 +236,11 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             "updated_at": nws["updated_at"],
             "retrieval_timestamp": nws["retrieval_timestamp"],
             "field_issue_times": nws.get("field_issue_times", {}),
-            "source": "NWS NDFD CONUS GRIB2",
+            "source": (
+                "NWS NDFD CONUS GRIB2"
+                if any(item.source == "NWS NDFD" for item in future_weather)
+                else "Persistence fallback using observed or neutral temperature"
+            ),
             "grid_data_url": nws["grid_data_url"],
             "grid_resolution_m": nws["grid_resolution_m"],
         },
@@ -235,8 +266,9 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             ],
             "unmodeled_gap_seconds": 0,
             "gap_assumption": (
-                "For missing future NDFD intervals before later available data, "
-                "use the next available forecast temperature and assume zero precipitation."
+                "Missing future NDFD intervals use the next available forecast temperature "
+                "and zero precipitation; if no future NDFD is available, one frame uses "
+                "the last observed temperature (or neutral temperature) and zero precipitation."
                 if any(item["kind"] == "forecast_assumption" for item in provenance)
                 else None
             ),
