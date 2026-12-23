@@ -201,9 +201,15 @@ def _forecast_frame_label(frame: dict[str, Any], sequence: dict[str, Any]) -> st
 def latest_forecast_metadata(data_root: Path) -> dict[str, Any]:
     run = latest_forecast_run(data_root)
     if run is None:
+        publication = _latest_publication(data_root)
+        unavailable_reason = (publication or {}).get("forecast_unavailable_reason")
         return {
             "available": False,
-            "status": "No forecast sequence has been published.",
+            "status": (
+                f"Current estimate is published; forecast unavailable: {unavailable_reason}."
+                if unavailable_reason
+                else "No forecast sequence has been published."
+            ),
             "snapshots": [],
         }
     manifest, _run_dir = run

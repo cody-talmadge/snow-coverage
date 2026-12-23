@@ -78,6 +78,13 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         anchor=source_time,
         target_path=target_path,
     )
+    if not future:
+        return _publish_current_only(
+            region,
+            current_dir,
+            current_manifest,
+            "NDFD forecast does not cover the first future interval",
+        )
     if not nws.get("issue_time"):
         raise ValueError("NDFD forecast is missing an issue time")
     if datetime.fromisoformat(nws["issue_time"]).astimezone(UTC) > weather_start:
@@ -255,6 +262,90 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     return published
 
 
+def _publish_current_only(
+    region: RegionConfig,
+    current_dir: Path,
+    current_manifest: dict[str, Any],
+    forecast_unavailable_reason: str,
+) -> dict[str, Any]:
+    _validate_current_run(current_dir, processed_static_dir(region.processed_slug) / "dem_30m.tif")
+    current_manifest_path = current_dir / "run_manifest.json"
+    published = {
+        "published_at": utc_now(),
+        "current_run_id": current_manifest["run_id"],
+        "current_manifest_path": str(current_manifest_path),
+        "forecast_run_id": None,
+        "forecast_manifest_path": None,
+        "forecast_unavailable_reason": forecast_unavailable_reason,
+    }
+    if os.getenv("SNOW_MELT_PUBLISH_MODE", "local").lower() == "gcs":
+        return _publish_gcs_current_only(region, current_dir, current_manifest, published)
+
+    _write_json_atomically(
+        runs_dir(region.processed_slug) / "latest.json",
+        {
+            "run_id": current_manifest["run_id"],
+            "run_manifest_path": str(current_manifest_path),
+            "run_timestamp": current_manifest["run_timestamp"],
+            "model_version": current_manifest["model_version"],
+        },
+    )
+    _write_json_atomically(runs_dir(region.processed_slug) / "latest-publication.json", published)
+    return published
+
+
+def _publish_gcs_current_only(
+    region: RegionConfig,
+    current_dir: Path,
+    current_manifest: dict[str, Any],
+    published: dict[str, Any],
+) -> dict[str, Any]:
+    bucket_name = os.getenv("SNOW_MELT_GCS_DATA_BUCKET", "").strip()
+    mount_root = Path(os.getenv("SNOW_MELT_PUBLISH_MOUNT", "/mnt/snow-data"))
+    if not bucket_name:
+        raise ValueError("SNOW_MELT_GCS_DATA_BUCKET is required when SNOW_MELT_PUBLISH_MODE=gcs")
+
+    from google.api_core.exceptions import NotFound
+    from google.cloud import storage
+
+    release_id = current_manifest["run_id"]
+    release_rel = Path("runs") / region.processed_slug / "releases" / release_id
+    final_current_dir = mount_root / release_rel / "current"
+    current_manifest_path = current_dir / "run_manifest.json"
+    for output in current_manifest.get("outputs", {}).values():
+        local_path = Path(output["path"])
+        relative_path = local_path.relative_to(current_dir)
+        output["path"] = str(final_current_dir / relative_path)
+    current_manifest_path.write_text(json.dumps(current_manifest, indent=2) + "\n", encoding="utf-8")
+    published["current_manifest_path"] = str(final_current_dir / current_manifest_path.name)
+
+    client = storage.Client()
+    bucket = client.bucket(bucket_name)
+    for local_path in sorted(current_dir.rglob("*")):
+        if not local_path.is_file():
+            continue
+        relative_path = local_path.relative_to(current_dir).as_posix()
+        object_name = f"{(release_rel / 'current').as_posix()}/{relative_path}"
+        blob = bucket.blob(object_name)
+        blob.upload_from_filename(str(local_path), if_generation_match=0)
+        if not blob.exists(client=client):
+            raise OSError(f"Uploaded release object cannot be read: {object_name}")
+
+    pointer = bucket.blob(f"runs/{region.processed_slug}/latest-publication.json")
+    try:
+        pointer.reload(client=client)
+        generation = int(pointer.generation)
+    except NotFound:
+        generation = 0
+    pointer.upload_from_string(
+        json.dumps(published, indent=2) + "\n",
+        content_type="application/json",
+        if_generation_match=generation,
+    )
+    shutil.rmtree(current_dir, ignore_errors=True)
+    return published
+
+
 def _publish_gcs_release(
     region: RegionConfig,
     current_dir: Path,
@@ -404,8 +495,21 @@ def _get_ndfd_intervals(
 
     temperature = fields["temp"]
     qpf = fields["qpf"]
+    nws_metadata = {
+        "issue_time": max(issue_times).isoformat().replace("+00:00", "Z")
+        if issue_times
+        else None,
+        "updated_at": None,
+        "field_issue_times": {
+            key: [time.isoformat().replace("+00:00", "Z") for time in sorted(values)]
+            for key, values in field_issue_times.items()
+        },
+        "retrieval_timestamp": utc_now(),
+        "grid_data_url": list(NDFD_GRIB_BASES),
+        "grid_resolution_m": grid_resolution,
+    }
     if not temperature or not qpf:
-        raise ValueError("NDFD GRIB2 forecast is missing temperature or QPF bands")
+        return nws_metadata, []
     intervals: list[dict[str, Any]] = []
     begin = target_time
     while begin < end_limit:
@@ -441,24 +545,7 @@ def _get_ndfd_intervals(
             }
         )
         begin = end
-    if not intervals:
-        raise ValueError("NDFD forecast does not cover the first future interval")
-    return (
-        {
-            "issue_time": max(issue_times).isoformat().replace("+00:00", "Z")
-            if issue_times
-            else None,
-            "updated_at": None,
-            "field_issue_times": {
-                key: [time.isoformat().replace("+00:00", "Z") for time in sorted(values)]
-                for key, values in field_issue_times.items()
-            },
-            "retrieval_timestamp": utc_now(),
-            "grid_data_url": list(NDFD_GRIB_BASES),
-            "grid_resolution_m": grid_resolution,
-        },
-        intervals,
-    )
+    return nws_metadata, intervals
 
 
 def _get_nws_intervals(
