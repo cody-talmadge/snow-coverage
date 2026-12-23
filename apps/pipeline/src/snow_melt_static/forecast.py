@@ -118,13 +118,17 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     )
     if analysis_transform != transform or analysis_crs != crs:
         raise ValueError("Analysis and forecast weather grids do not match")
-    neutral_shape, _, _ = weather_grid(target_path)
+    neutral_temperature = (
+        np.zeros_like(analyses[0].temperature_c, dtype="float32")
+        if analyses
+        else np.zeros(weather_grid(target_path)[0], dtype="float32")
+    )
     elapsed = select_elapsed_weather_with_assumptions(
         source_time,
         weather_start,
         analyses,
         saved,
-        np.zeros(neutral_shape, dtype="float32"),
+        neutral_temperature,
     )
     if not future_weather:
         frame_delta = timedelta(hours=int(forecast_config["frame_interval_hours"]))
