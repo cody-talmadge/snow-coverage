@@ -192,6 +192,9 @@ def _forecast_frame_label(frame: dict[str, Any], sequence: dict[str, Any]) -> st
             gaps = sequence.get("forecast_filled_gaps") or []
             if any(datetime.fromisoformat(gap["start_time"]) < valid for gap in gaps):
                 return "Estimate with forecast-filled weather"
+            assumed_gaps = sequence.get("forecast_assumed_gaps") or []
+            if any(datetime.fromisoformat(gap["start_time"]) < valid for gap in assumed_gaps):
+                return "Estimate with assumed weather"
             return "Analysis-based estimate"
         assumed_gaps = sequence.get("forecast_assumed_gaps") or []
         if any(datetime.fromisoformat(gap["start_time"]) < valid for gap in assumed_gaps):

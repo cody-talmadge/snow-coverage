@@ -96,6 +96,56 @@ def select_elapsed_weather(
     return selected
 
 
+def select_elapsed_weather_with_assumptions(
+    start: datetime,
+    end: datetime,
+    analyses: list[WeatherInterval],
+    forecasts: list[WeatherInterval],
+    neutral_temperature: Any,
+) -> list[WeatherInterval]:
+    """Fill uncovered elapsed weather with nearby temperature and no QPF.
+
+    Complete analyses and eligible saved forecasts retain the normal selection
+    rules. Only uncovered spans use an explicit assumption, so elapsed weather
+    gaps do not prevent a limited persistence forecast from being published.
+    """
+    result: list[WeatherInterval] = []
+    cursor = start
+    while cursor < end:
+        try:
+            result.extend(select_elapsed_weather(cursor, end, analyses, forecasts))
+            break
+        except MissingWeatherError as missing:
+            if missing.start > cursor:
+                result.extend(
+                    select_elapsed_weather(cursor, missing.start, analyses, forecasts)
+                )
+            midpoint = missing.start + (missing.end - missing.start) / 2
+            nearby = min(
+                analyses,
+                key=lambda item: min(
+                    abs((item.start - midpoint).total_seconds()),
+                    abs((item.end - midpoint).total_seconds()),
+                ),
+                default=None,
+            )
+            temperature = nearby.temperature_c if nearby is not None else neutral_temperature
+            issue_time = nearby.issue_time if nearby is not None else missing.start
+            result.append(
+                WeatherInterval(
+                    missing.start,
+                    missing.end,
+                    issue_time,
+                    "forecast assumption (nearby or neutral temperature; zero precipitation)",
+                    temperature,
+                    temperature * 0,
+                    nearby.available_time if nearby is not None else missing.start,
+                )
+            )
+            cursor = missing.end
+    return result
+
+
 def select_future_weather(
     start: datetime,
     end: datetime,

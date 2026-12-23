@@ -33,7 +33,7 @@ from snow_melt_static.snow import run_snow_model
 from snow_melt_static.weather_analysis import get_analyses, weather_grid
 from snow_melt_static.weather_intervals import (
     WeatherInterval,
-    select_elapsed_weather,
+    select_elapsed_weather_with_assumptions,
     select_future_weather,
 )
 from snow_melt_static.weather_store import encode_forecast, load_forecasts, save_forecast
@@ -118,7 +118,14 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
     )
     if analysis_transform != transform or analysis_crs != crs:
         raise ValueError("Analysis and forecast weather grids do not match")
-    elapsed = select_elapsed_weather(source_time, weather_start, analyses, saved)
+    neutral_shape, _, _ = weather_grid(target_path)
+    elapsed = select_elapsed_weather_with_assumptions(
+        source_time,
+        weather_start,
+        analyses,
+        saved,
+        np.zeros(neutral_shape, dtype="float32"),
+    )
     if not future_weather:
         frame_delta = timedelta(hours=int(forecast_config["frame_interval_hours"]))
         completed_frames = max(0, (weather_start - source_time) // frame_delta)
