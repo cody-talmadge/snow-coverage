@@ -102,11 +102,13 @@ def select_future_weather(
     current_forecasts: list[WeatherInterval],
     saved_forecasts: list[WeatherInterval],
 ) -> list[WeatherInterval]:
-    """Prefer the latest NDFD data, filling only covered gaps from saved runs.
+    """Prefer current NDFD, then saved data, bridging holes before later data.
 
-    The return value is the contiguous prefix beginning at ``start``. A missing
-    interval ends the sequence; later weather is never stitched across a gap.
-    Saved inputs must have been issued and available before the current run.
+    Saved inputs must have been issued and available before the current run. If
+    weather is missing but later forecast intervals exist, bridge that gap with
+    zero precipitation and the next available forecast temperature. This makes
+    the assumption visible in provenance while retaining as much forecast
+    coverage as the source provides.
     """
     if start.utcoffset() is None or end.utcoffset() is None:
         raise ValueError("coverage times must be timezone-aware")
@@ -124,15 +126,32 @@ def select_future_weather(
             boundaries.add(max(start, item.start))
             boundaries.add(min(end, item.end))
 
+    all_forecasts = current_forecasts + saved
+    ordered_boundaries = sorted(boundaries)
     selected: list[WeatherInterval] = []
-    for begin, finish in pairwise(sorted(boundaries)):
+    for begin, finish in pairwise(ordered_boundaries):
         current = [
             item for item in current_forecasts if item.start <= begin and item.end >= finish
         ]
         previous = [item for item in saved if item.start <= begin and item.end >= finish]
         choices = [(item, False) for item in current] or [(item, True) for item in previous]
         if not choices:
-            break
+            later = [item for item in all_forecasts if item.start >= finish]
+            if not later:
+                break
+            next_weather = min(later, key=lambda item: item.start)
+            selected.append(
+                WeatherInterval(
+                    begin,
+                    finish,
+                    next_weather.issue_time,
+                    "forecast gap assumption (zero precipitation; next available temperature)",
+                    next_weather.temperature_c,
+                    next_weather.precipitation_mm * 0,
+                    next_weather.available_time,
+                )
+            )
+            continue
         item, from_saved = max(
             choices,
             key=lambda choice: (
