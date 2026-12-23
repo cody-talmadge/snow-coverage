@@ -164,6 +164,10 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
         neutral_temperature = np.zeros_like(analyses[0].temperature_c, dtype="float32")
     elif saved:
         neutral_temperature = np.zeros_like(saved[0].temperature_c, dtype="float32")
+    elif current_future_weather:
+        neutral_temperature = np.zeros_like(
+            current_future_weather[0].temperature_c, dtype="float32"
+        )
     else:
         neutral_temperature = np.zeros(weather_grid(target_path)[0], dtype="float32")
     elapsed = select_elapsed_weather_with_assumptions(
