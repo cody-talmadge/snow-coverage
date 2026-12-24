@@ -18,7 +18,7 @@ from snow_melt_static.weather_intervals import WeatherInterval
 
 def encode_forecast(intervals: list[WeatherInterval], transform: Affine, crs: CRS) -> bytes:
     metadata = {
-        "version": 1,
+        "version": 2,
         "transform": list(transform)[:6],
         "crs": str(crs),
         "intervals": [
@@ -36,6 +36,8 @@ def encode_forecast(intervals: list[WeatherInterval], transform: Affine, crs: CR
     for index, interval in enumerate(intervals):
         arrays[f"temperature_{index}"] = interval.temperature_c
         arrays[f"precipitation_{index}"] = interval.precipitation_mm
+        if interval.reference_elevation_m is not None:
+            arrays[f"reference_elevation_{index}"] = interval.reference_elevation_m
     buffer = io.BytesIO()
     np.savez_compressed(buffer, **arrays)
     return buffer.getvalue()
@@ -45,7 +47,7 @@ def decode_forecast(content: bytes, transform: Affine, crs: CRS) -> list[Weather
     with np.load(io.BytesIO(content), allow_pickle=False) as archive:
         metadata = json.loads(str(archive["metadata"]))
         if (
-            metadata["version"] != 1
+            metadata["version"] not in (1, 2)
             or metadata["transform"] != list(transform)[:6]
             or metadata["crs"] != str(crs)
         ):
@@ -60,6 +62,9 @@ def decode_forecast(content: bytes, transform: Affine, crs: CRS) -> list[Weather
                 archive[f"precipitation_{index}"].copy(),
                 datetime.fromisoformat(entry["available_time"])
                 if entry.get("available_time")
+                else None,
+                archive[f"reference_elevation_{index}"].copy()
+                if f"reference_elevation_{index}" in archive.files
                 else None,
             )
             for index, entry in enumerate(metadata["intervals"])

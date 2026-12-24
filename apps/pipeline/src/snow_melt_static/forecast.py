@@ -143,6 +143,7 @@ def _publish_current_and_forecast(region: RegionConfig) -> dict[str, Any]:
             item["temperature_c"],
             item["precipitation_mm"],
             acquired,
+            item.get("weather_reference_elevation_m"),
         )
         for item in future
     ]
@@ -537,6 +538,29 @@ def _publish_gcs_release(
     return published
 
 
+def _dem_elevation_on_grid(
+    dem_path: Path,
+    shape: tuple[int, int],
+    transform,
+    crs,
+) -> np.ndarray:
+    """Bilinearly sample DEM elevation at the destination gridpoint centers."""
+    elevation = np.full(shape, NODATA_FLOAT, dtype="float32")
+    with rasterio.open(dem_path) as dem:
+        reproject(
+            source=dem.read(1).astype("float32"),
+            destination=elevation,
+            src_transform=dem.transform,
+            src_crs=dem.crs,
+            src_nodata=dem.nodata if dem.nodata is not None else NODATA_FLOAT,
+            dst_transform=transform,
+            dst_crs=crs,
+            dst_nodata=NODATA_FLOAT,
+            resampling=Resampling.bilinear,
+        )
+    return elevation
+
+
 def _get_ndfd_intervals(
     start: datetime,
     interval_hours: int,
@@ -589,6 +613,8 @@ def _get_ndfd_intervals(
             )
         model_mask = model_coverage > 0
         fields: dict[str, dict[datetime, np.ndarray]] = {"temp": {}, "qpf": {}}
+        temperature_reference_elevations: dict[datetime, np.ndarray] = {}
+        native_elevation_cache: dict[tuple[Any, ...], np.ndarray] = {}
         issue_times: list[datetime] = []
         field_issue_times: dict[str, set[datetime]] = {"temp": set(), "qpf": set()}
         spatial_nodata_fill_counts = {"temp": 0, "qpf": 0}
@@ -628,6 +654,38 @@ def _get_ndfd_intervals(
                     field_issue_times[name].add(band_issue)
                     source_array = source.read(band).astype("float32")
                     source_nodata = source.nodata
+                    if name == "temp":
+                        # NDFD temperatures are located on the native GRIB
+                        # grid. Sample the DEM at those native gridpoints,
+                        # then warp that field with the temperatures onto the
+                        # pipeline's coarse weather grid.
+                        native_grid_key = (
+                            (source.height, source.width),
+                            tuple(source.transform),
+                            str(source.crs),
+                        )
+                        aligned_elevation = native_elevation_cache.get(native_grid_key)
+                        if aligned_elevation is None:
+                            native_elevation = _dem_elevation_on_grid(
+                                target_path,
+                                (source.height, source.width),
+                                source.transform,
+                                source.crs,
+                            )
+                            aligned_elevation = np.full(shape, NODATA_FLOAT, dtype="float32")
+                            reproject(
+                                source=native_elevation,
+                                destination=aligned_elevation,
+                                src_transform=source.transform,
+                                src_crs=source.crs,
+                                src_nodata=NODATA_FLOAT,
+                                dst_transform=coarse_transform,
+                                dst_crs=target_crs,
+                                dst_nodata=NODATA_FLOAT,
+                                resampling=Resampling.bilinear,
+                            )
+                            native_elevation_cache[native_grid_key] = aligned_elevation
+                        temperature_reference_elevations[valid_time] = aligned_elevation
                     aligned = np.full(shape, NODATA_FLOAT, dtype="float32")
                     reproject(
                         source=source_array,
@@ -745,6 +803,9 @@ def _get_ndfd_intervals(
                 "duration_hours": (end - begin).total_seconds() / 3600,
                 "weather_transform": coarse_transform,
                 "weather_crs": target_crs,
+                "weather_reference_elevation_m": temperature_reference_elevations.get(
+                    temperature_valid
+                ),
                 "source": source,
             }
         )
@@ -944,6 +1005,7 @@ def _weather_model_intervals(weather, source_time, config, transform, crs, hando
                     "precipitation_mm": item.precipitation_mm * fraction,
                     "weather_transform": transform,
                     "weather_crs": crs,
+                    "weather_reference_elevation_m": item.reference_elevation_m,
                     "emit_frame": end == next_frame or end == handoff_time,
                     "is_handoff": end == handoff_time and end != next_frame,
                 }
@@ -989,16 +1051,68 @@ def _write_forecast_frames(
         sequence_dir / "frame_00_depth_cm.tif", depth, profile, "float32", NODATA_FLOAT
     )
     frame_records.append(_frame_record(sequence_dir, 0, source_time, "frame_00_depth_cm.tif"))
-    elevation_reference_m = float(np.median(elevation[valid])) if np.any(valid) else 0.0
+    weather_elevation_cache: dict[tuple[Any, ...], np.ndarray] = {}
     for weather in intervals:
         interval_days = float(weather["duration_hours"]) / 24
         weather_temperature = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
         precipitation_mm = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+        weather_shape = np.asarray(weather["temperature_c"]).shape
+        weather_transform = weather["weather_transform"]
+        weather_crs = weather["weather_crs"]
+        native_reference = weather.get("weather_reference_elevation_m")
+        if native_reference is not None:
+            # NDFD intervals carry DEM elevations sampled on the native GRIB
+            # grid and warped to this weather grid alongside temperature.
+            reference_elevation = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+            reproject(
+                source=np.asarray(native_reference, dtype="float32"),
+                destination=reference_elevation,
+                src_transform=weather_transform,
+                src_crs=weather_crs,
+                src_nodata=NODATA_FLOAT,
+                dst_transform=profile["transform"],
+                dst_crs=profile["crs"],
+                dst_nodata=NODATA_FLOAT,
+                resampling=Resampling.bilinear,
+            )
+        else:
+            # RTMA/MRMS analyses and older saved forecasts have already lost
+            # their original weather-grid geometry. Keep them coherent by
+            # sampling DEM elevation on their aligned weather grid as a
+            # representative fallback.
+            elevation_key = (weather_shape, tuple(weather_transform), str(weather_crs))
+            reference_elevation = weather_elevation_cache.get(elevation_key)
+        if native_reference is None and reference_elevation is None:
+            weather_elevation = np.full(weather_shape, NODATA_FLOAT, dtype="float32")
+            reproject(
+                source=elevation,
+                destination=weather_elevation,
+                src_transform=profile["transform"],
+                src_crs=profile["crs"],
+                src_nodata=NODATA_FLOAT,
+                dst_transform=weather_transform,
+                dst_crs=weather_crs,
+                dst_nodata=NODATA_FLOAT,
+                resampling=Resampling.bilinear,
+            )
+            reference_elevation = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+            reproject(
+                source=weather_elevation,
+                destination=reference_elevation,
+                src_transform=weather_transform,
+                src_crs=weather_crs,
+                src_nodata=NODATA_FLOAT,
+                dst_transform=profile["transform"],
+                dst_crs=profile["crs"],
+                dst_nodata=NODATA_FLOAT,
+                resampling=Resampling.bilinear,
+            )
+            weather_elevation_cache[elevation_key] = reference_elevation
         reproject(
             source=np.asarray(weather["temperature_c"], dtype="float32"),
             destination=weather_temperature,
-            src_transform=weather["weather_transform"],
-            src_crs=weather["weather_crs"],
+            src_transform=weather_transform,
+            src_crs=weather_crs,
             src_nodata=NODATA_FLOAT,
             dst_transform=profile["transform"],
             dst_crs=profile["crs"],
@@ -1008,23 +1122,32 @@ def _write_forecast_frames(
         reproject(
             source=np.asarray(weather["precipitation_mm"], dtype="float32"),
             destination=precipitation_mm,
-            src_transform=weather["weather_transform"],
-            src_crs=weather["weather_crs"],
+            src_transform=weather_transform,
+            src_crs=weather_crs,
             src_nodata=NODATA_FLOAT,
             dst_transform=profile["transform"],
             dst_crs=profile["crs"],
             dst_nodata=NODATA_FLOAT,
             resampling=Resampling.bilinear,
         )
-        local_temperature = weather_temperature - (
+        local_temperature = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+        weather_valid = (
+            np.isfinite(weather_temperature)
+            & (weather_temperature != NODATA_FLOAT)
+            & np.isfinite(reference_elevation)
+            & (reference_elevation != NODATA_FLOAT)
+            & np.isfinite(elevation)
+            & (elevation != NODATA_FLOAT)
+        )
+        local_temperature[weather_valid] = weather_temperature[weather_valid] - (
             float(forecast_config["lapse_rate_c_per_km"])
-            * (elevation - elevation_reference_m)
+            * (elevation[weather_valid] - reference_elevation[weather_valid])
             / 1000
         )
         snow_water_cm = precipitation_mm / 10
         snowfall_depth_cm = np.where(
             (local_temperature <= 0)
-            & (weather_temperature != NODATA_FLOAT)
+            & (local_temperature != NODATA_FLOAT)
             & (precipitation_mm != NODATA_FLOAT),
             snow_water_cm * float(forecast_config["snow_to_liquid_ratio"]),
             0,
@@ -1048,7 +1171,7 @@ def _write_forecast_frames(
             NODATA_FLOAT,
         ).astype("float32")
         swe = np.where(
-            valid & (weather_temperature != NODATA_FLOAT),
+            valid & (local_temperature != NODATA_FLOAT),
             np.maximum(swe + np.where(local_temperature <= 0, snow_water_cm, 0) - melt_water_cm, 0),
             NODATA_FLOAT,
         ).astype("float32")
