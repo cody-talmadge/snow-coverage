@@ -989,16 +989,51 @@ def _write_forecast_frames(
         sequence_dir / "frame_00_depth_cm.tif", depth, profile, "float32", NODATA_FLOAT
     )
     frame_records.append(_frame_record(sequence_dir, 0, source_time, "frame_00_depth_cm.tif"))
-    elevation_reference_m = float(np.median(elevation[valid])) if np.any(valid) else 0.0
+    weather_elevation_cache: dict[tuple[Any, ...], np.ndarray] = {}
     for weather in intervals:
         interval_days = float(weather["duration_hours"]) / 24
         weather_temperature = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
         precipitation_mm = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+        weather_shape = np.asarray(weather["temperature_c"]).shape
+        weather_transform = weather["weather_transform"]
+        weather_crs = weather["weather_crs"]
+        # Forecast temperature fields have already been aligned to this coarse
+        # weather grid. Sample the DEM onto that same grid so each fine snow
+        # cell can be lapse-adjusted relative to the elevation represented by
+        # the weather-grid location, instead of a region-wide median.
+        elevation_key = (weather_shape, tuple(weather_transform), str(weather_crs))
+        reference_elevation = weather_elevation_cache.get(elevation_key)
+        if reference_elevation is None:
+            weather_elevation = np.full(weather_shape, NODATA_FLOAT, dtype="float32")
+            reproject(
+                source=elevation,
+                destination=weather_elevation,
+                src_transform=profile["transform"],
+                src_crs=profile["crs"],
+                src_nodata=NODATA_FLOAT,
+                dst_transform=weather_transform,
+                dst_crs=weather_crs,
+                dst_nodata=NODATA_FLOAT,
+                resampling=Resampling.bilinear,
+            )
+            reference_elevation = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+            reproject(
+                source=weather_elevation,
+                destination=reference_elevation,
+                src_transform=weather_transform,
+                src_crs=weather_crs,
+                src_nodata=NODATA_FLOAT,
+                dst_transform=profile["transform"],
+                dst_crs=profile["crs"],
+                dst_nodata=NODATA_FLOAT,
+                resampling=Resampling.bilinear,
+            )
+            weather_elevation_cache[elevation_key] = reference_elevation
         reproject(
             source=np.asarray(weather["temperature_c"], dtype="float32"),
             destination=weather_temperature,
-            src_transform=weather["weather_transform"],
-            src_crs=weather["weather_crs"],
+            src_transform=weather_transform,
+            src_crs=weather_crs,
             src_nodata=NODATA_FLOAT,
             dst_transform=profile["transform"],
             dst_crs=profile["crs"],
@@ -1008,23 +1043,32 @@ def _write_forecast_frames(
         reproject(
             source=np.asarray(weather["precipitation_mm"], dtype="float32"),
             destination=precipitation_mm,
-            src_transform=weather["weather_transform"],
-            src_crs=weather["weather_crs"],
+            src_transform=weather_transform,
+            src_crs=weather_crs,
             src_nodata=NODATA_FLOAT,
             dst_transform=profile["transform"],
             dst_crs=profile["crs"],
             dst_nodata=NODATA_FLOAT,
             resampling=Resampling.bilinear,
         )
-        local_temperature = weather_temperature - (
+        local_temperature = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
+        weather_valid = (
+            np.isfinite(weather_temperature)
+            & (weather_temperature != NODATA_FLOAT)
+            & np.isfinite(reference_elevation)
+            & (reference_elevation != NODATA_FLOAT)
+            & np.isfinite(elevation)
+            & (elevation != NODATA_FLOAT)
+        )
+        local_temperature[weather_valid] = weather_temperature[weather_valid] - (
             float(forecast_config["lapse_rate_c_per_km"])
-            * (elevation - elevation_reference_m)
+            * (elevation[weather_valid] - reference_elevation[weather_valid])
             / 1000
         )
         snow_water_cm = precipitation_mm / 10
         snowfall_depth_cm = np.where(
             (local_temperature <= 0)
-            & (weather_temperature != NODATA_FLOAT)
+            & (local_temperature != NODATA_FLOAT)
             & (precipitation_mm != NODATA_FLOAT),
             snow_water_cm * float(forecast_config["snow_to_liquid_ratio"]),
             0,
@@ -1048,7 +1092,7 @@ def _write_forecast_frames(
             NODATA_FLOAT,
         ).astype("float32")
         swe = np.where(
-            valid & (weather_temperature != NODATA_FLOAT),
+            valid & (local_temperature != NODATA_FLOAT),
             np.maximum(swe + np.where(local_temperature <= 0, snow_water_cm, 0) - melt_water_cm, 0),
             NODATA_FLOAT,
         ).astype("float32")
