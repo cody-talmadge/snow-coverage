@@ -21,6 +21,7 @@ class WeatherInterval:
     temperature_c: Any
     precipitation_mm: Any
     available_time: datetime | None = None
+    reference_elevation_m: Any | None = None
 
     def __post_init__(self) -> None:
         if any(t.utcoffset() is None for t in (self.start, self.end, self.issue_time)):
@@ -140,6 +141,7 @@ def select_elapsed_weather_with_assumptions(
                     temperature,
                     temperature * 0,
                     nearby.available_time if nearby is not None else missing.start,
+                    nearby.reference_elevation_m if nearby is not None else None,
                 )
             )
             cursor = missing.end
@@ -202,6 +204,7 @@ def select_future_weather(
                         next_weather.temperature_c,
                         next_weather.precipitation_mm * 0,
                         next_weather.available_time,
+                        next_weather.reference_elevation_m,
                     )
                 )
                 continue
@@ -215,6 +218,7 @@ def select_future_weather(
                     next_weather.temperature_c,
                     next_weather.precipitation_mm * 0,
                     next_weather.available_time,
+                    next_weather.reference_elevation_m,
                 )
             )
             continue
