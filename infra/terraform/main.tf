@@ -170,7 +170,7 @@ resource "google_cloud_run_v2_job" "admin" {
       containers {
         image = var.worker_image
         resources {
-          limits = { cpu = "2", memory = "4Gi" }
+          limits = { cpu = "2", memory = "8Gi" }
         }
         env {
           name  = "SNOW_MELT_JOB_KIND"
@@ -269,7 +269,7 @@ resource "google_cloud_run_v2_job" "scheduled" {
       containers {
         image = var.worker_image
         resources {
-          limits = { cpu = "2", memory = "4Gi" }
+          limits = { cpu = "2", memory = "8Gi" }
         }
         env {
           name  = "SNOW_MELT_JOB_KIND"
