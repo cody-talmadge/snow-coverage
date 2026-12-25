@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import pairwise
-from typing import Any
+from typing import Any, Callable
 
 
 @dataclass(frozen=True)
@@ -22,6 +22,19 @@ class WeatherInterval:
     precipitation_mm: Any
     available_time: datetime | None = None
     reference_elevation_m: Any | None = None
+    load_fields: Callable[[], tuple[Any, Any, Any]] | None = None
+
+    def resolved(self):
+        if self.load_fields is None:
+            return self
+        temperature, precipitation, reference = self.load_fields()
+        return replace(
+            self,
+            temperature_c=temperature,
+            precipitation_mm=precipitation,
+            reference_elevation_m=reference,
+            load_fields=None,
+        )
 
     def __post_init__(self) -> None:
         if any(t.utcoffset() is None for t in (self.start, self.end, self.issue_time)):
@@ -30,7 +43,9 @@ class WeatherInterval:
             raise ValueError("weather availability time must be timezone-aware")
         if self.end <= self.start:
             raise ValueError("weather interval must have positive duration")
-        if self.temperature_c is None or self.precipitation_mm is None:
+        if self.load_fields is None and (
+            self.temperature_c is None or self.precipitation_mm is None
+        ):
             raise ValueError("weather interval requires both temperature and precipitation")
 
 
@@ -85,6 +100,7 @@ def select_elapsed_weather(
         chosen = max(
             choices, key=lambda item: (item.issue_time, item.available_time or item.issue_time)
         )
+        chosen = chosen.resolved()
         fraction = (finish - begin).total_seconds() / (chosen.end - chosen.start).total_seconds()
         selected.append(
             replace(
@@ -118,9 +134,7 @@ def select_elapsed_weather_with_assumptions(
             break
         except MissingWeatherError as missing:
             if missing.start > cursor:
-                result.extend(
-                    select_elapsed_weather(cursor, missing.start, analyses, forecasts)
-                )
+                result.extend(select_elapsed_weather(cursor, missing.start, analyses, forecasts))
             midpoint = missing.start + (missing.end - missing.start) / 2
             nearby = min(
                 analyses,
@@ -183,9 +197,7 @@ def select_future_weather(
     ordered_boundaries = sorted(boundaries)
     selected: list[WeatherInterval] = []
     for begin, finish in pairwise(ordered_boundaries):
-        current = [
-            item for item in current_forecasts if item.start <= begin and item.end >= finish
-        ]
+        current = [item for item in current_forecasts if item.start <= begin and item.end >= finish]
         previous = [item for item in saved if item.start <= begin and item.end >= finish]
         choices = [(item, False) for item in current] or [(item, True) for item in previous]
         if not choices:
@@ -194,7 +206,7 @@ def select_future_weather(
                 earlier = [item for item in all_forecasts if item.end <= begin]
                 if not earlier:
                     break
-                next_weather = max(earlier, key=lambda item: item.end)
+                next_weather = max(earlier, key=lambda item: item.end).resolved()
                 selected.append(
                     WeatherInterval(
                         begin,
@@ -208,7 +220,7 @@ def select_future_weather(
                     )
                 )
                 continue
-            next_weather = min(later, key=lambda item: item.start)
+            next_weather = min(later, key=lambda item: item.start).resolved()
             selected.append(
                 WeatherInterval(
                     begin,
@@ -229,6 +241,7 @@ def select_future_weather(
                 choice[0].available_time or choice[0].issue_time,
             ),
         )
+        item = item.resolved()
         fraction = (finish - begin).total_seconds() / (item.end - item.start).total_seconds()
         source = f"{item.source} (saved forecast)" if from_saved else item.source
         selected.append(

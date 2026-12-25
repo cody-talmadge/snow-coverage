@@ -7,6 +7,7 @@ import io
 import json
 import os
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache, partial
 
 import numpy as np
 from rasterio.crs import CRS
@@ -46,29 +47,43 @@ def encode_forecast(intervals: list[WeatherInterval], transform: Affine, crs: CR
 def decode_forecast(content: bytes, transform: Affine, crs: CRS) -> list[WeatherInterval]:
     with np.load(io.BytesIO(content), allow_pickle=False) as archive:
         metadata = json.loads(str(archive["metadata"]))
-        if (
-            metadata["version"] not in (1, 2)
-            or metadata["transform"] != list(transform)[:6]
-            or metadata["crs"] != str(crs)
-        ):
-            return []
         return [
-            WeatherInterval(
-                datetime.fromisoformat(entry["start"]),
-                datetime.fromisoformat(entry["end"]),
-                datetime.fromisoformat(entry["issue_time"]),
-                entry["source"],
-                archive[f"temperature_{index}"].copy(),
-                archive[f"precipitation_{index}"].copy(),
-                datetime.fromisoformat(entry["available_time"])
-                if entry.get("available_time")
-                else None,
-                archive[f"reference_elevation_{index}"].copy()
-                if f"reference_elevation_{index}" in archive.files
-                else None,
-            )
-            for index, entry in enumerate(metadata["intervals"])
+            item.resolved()
+            for item in _indexed_intervals(metadata, transform, crs, partial(_read_fields, archive))
         ]
+
+
+def _read_fields(archive, index):
+    name = f"reference_elevation_{index}"
+    return (
+        archive[f"temperature_{index}"],
+        archive[f"precipitation_{index}"],
+        archive[name] if name in archive.files else None,
+    )
+
+
+def _indexed_intervals(metadata, transform, crs, read_fields):
+    if (
+        metadata["version"] not in (1, 2)
+        or metadata["transform"] != list(transform)[:6]
+        or metadata["crs"] != str(crs)
+    ):
+        return []
+    return [
+        WeatherInterval(
+            datetime.fromisoformat(entry["start"]),
+            datetime.fromisoformat(entry["end"]),
+            datetime.fromisoformat(entry["issue_time"]),
+            entry["source"],
+            None,
+            None,
+            datetime.fromisoformat(entry["available_time"])
+            if entry.get("available_time")
+            else None,
+            load_fields=partial(read_fields, index),
+        )
+        for index, entry in enumerate(metadata["intervals"])
+    ]
 
 
 def save_forecast(region: str, content: bytes, acquired: datetime) -> None:
@@ -98,7 +113,7 @@ def save_forecast(region: str, content: bytes, acquired: datetime) -> None:
 
 
 def load_forecasts(
-    region: str, transform: Affine, crs: CRS, start: datetime, end: datetime
+    region: str, transform: Affine, crs: CRS, start: datetime, end: datetime, *, lazy=False
 ) -> list[WeatherInterval]:
     # NDFD forecasts cannot reach more than seven days beyond their acquisition.
     first = (start.astimezone(UTC) - timedelta(days=7)).strftime("%Y%m%dT%H%M%SZ")
@@ -113,15 +128,34 @@ def load_forecasts(
 
         bucket = os.environ["SNOW_MELT_GCS_DATA_BUCKET"]
         objects = storage.Client().list_blobs(bucket, prefix=f"runs/{region}/weather-inputs/")
-        contents = (blob.download_as_bytes() for blob in objects if relevant(blob.name))
+        # NPZ is a ZIP archive. Seek to the directory and metadata with range
+        # reads, then fetch only the selected members of the original archive.
+        sources = (
+            partial(blob.open, "rb", chunk_size=256 * 1024)
+            for blob in objects
+            if relevant(blob.name)
+        )
     else:
         directory = runs_dir(region) / "weather-inputs"
-        contents = (path.read_bytes() for path in directory.glob("*.npz") if relevant(path.name))
+        sources = (
+            partial(path.open, "rb")
+            for path in sorted(directory.glob("*.npz"))
+            if relevant(path.name)
+        )
+
+    @lru_cache(maxsize=8)
+    def read_fields(open_source, index):
+        with open_source() as stream, np.load(stream, allow_pickle=False) as archive:
+            return _read_fields(archive, index)
+
     result = []
-    for content in contents:
+    for open_source in sources:
+        with open_source() as stream, np.load(stream, allow_pickle=False) as archive:
+            metadata = json.loads(str(archive["metadata"]))
+        intervals = _indexed_intervals(metadata, transform, crs, partial(read_fields, open_source))
         result.extend(
-            item
-            for item in decode_forecast(content, transform, crs)
+            item if lazy else item.resolved()
+            for item in intervals
             if item.start < end and item.end > start
         )
     return result

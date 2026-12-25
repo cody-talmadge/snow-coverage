@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import json
 import ssl
 import tempfile
 import urllib.error
@@ -19,6 +20,7 @@ from rasterio.warp import Resampling, reproject, transform_bounds
 from rasterio.windows import Window
 from rasterio.windows import from_bounds as window_from_bounds
 
+from snow_melt_static.input_cache import cache_key, restore, store
 from snow_melt_static.raster import NODATA_FLOAT
 from snow_melt_static.weather_intervals import WeatherInterval
 
@@ -134,7 +136,28 @@ def get_analyses(start: datetime, end: datetime, target_path: Path):
         valid_times.append(valid)
         valid += timedelta(hours=1)
 
+    grid_key = cache_key("analysis-v1", shape, str(transform), str(crs))
+
     def read_hour(valid):
+        key = f"analysis/{grid_key}/{valid:%Y%m%dT%H}.npz"
+        with tempfile.TemporaryDirectory() as staging:
+            path = Path(staging) / "analysis.npz"
+            if restore(key, path):
+                with np.load(path, allow_pickle=False) as data:
+                    temp, precip = data["temperature"], data["precipitation"]
+                if temp.shape == precip.shape == shape:
+                    return WeatherInterval(
+                        valid - timedelta(hours=1), valid, valid, "RTMA/MRMS", temp, precip
+                    ), True
+            result = download_hour(valid)
+            if result is not None:
+                np.savez_compressed(
+                    path, temperature=result.temperature_c, precipitation=result.precipitation_mm
+                )
+                store(key, path)
+            return result, False
+
+    def download_hour(valid):
         precipitation = _precipitation_grib(valid)
         if precipitation is None:
             return None
@@ -148,5 +171,17 @@ def get_analyses(start: datetime, end: datetime, target_path: Path):
         return WeatherInterval(valid - timedelta(hours=1), valid, valid, "RTMA/MRMS", temp, precip)
 
     with ThreadPoolExecutor(max_workers=2) as executor:
-        result = [item for item in executor.map(read_hour, valid_times) if item is not None]
+        hours = list(executor.map(read_hour, valid_times))
+    result = [item for item, _ in hours if item is not None]
+    print(
+        json.dumps(
+            {
+                "event": "snow_analysis_cache",
+                "hours_requested": len(hours),
+                "cache_hits": sum(hit for _, hit in hours),
+                "complete_hours": len(result),
+            }
+        ),
+        flush=True,
+    )
     return result, transform, crs

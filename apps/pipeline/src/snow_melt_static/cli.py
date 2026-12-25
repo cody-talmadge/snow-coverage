@@ -395,6 +395,8 @@ def _validate_latest_snow_run(config) -> None:
         "snow_binary_30m.tif": NODATA_BYTE,
         "model_drivers_30m.tif": NODATA_FLOAT,
     }
+    if "elevation_reference" in manifest.get("outputs", {}):
+        expected["elevation_reference_30m.tif"] = NODATA_FLOAT
     if "snow_depth_snodas" in manifest.get("outputs", {}):
         expected["snow_depth_snodas_30m.tif"] = NODATA_FLOAT
     for filename, nodata in expected.items():
@@ -415,7 +417,7 @@ def _validate_latest_snow_run(config) -> None:
     import rasterio
 
     with rasterio.open(run_dir / "snow_binary_30m.tif") as dataset:
-        values = dataset.read(1)
-        valid = values[values != NODATA_BYTE]
-        if valid.size and not set(valid.tolist()).issubset({0, 1}):
-            raise click.ClickException("Snow binary output contains values outside 0, 1, 255")
+        for _, window in dataset.block_windows(1):
+            values = dataset.read(1, window=window)
+            if ((values > 1) & (values != NODATA_BYTE)).any():
+                raise click.ClickException("Snow binary output contains values outside 0, 1, 255")
