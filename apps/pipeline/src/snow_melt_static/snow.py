@@ -7,6 +7,7 @@ import ssl
 import tarfile
 import urllib.request
 import uuid
+from contextlib import ExitStack
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -16,13 +17,29 @@ import numpy as np
 import rasterio
 from rasterio.enums import Resampling
 from rasterio.transform import from_bounds
-from rasterio.warp import reproject
+from rasterio.vrt import WarpedVRT
+from rasterio.warp import reproject, transform_bounds
+from rasterio.windows import Window
+from rasterio.windows import from_bounds as window_from_bounds
 
+from snow_melt_static.input_cache import cache_key, restore, store
 from snow_melt_static.manifest import checksum_file, utc_now
 from snow_melt_static.model_config import load_model_config
 from snow_melt_static.paths import cache_dir, processed_static_dir, runs_dir
 from snow_melt_static.raster import NODATA_BYTE, NODATA_FLOAT, raster_grid_signature
 from snow_melt_static.regions import RegionConfig
+from snow_melt_static.tiles import process_tiles, tiled_profile
+
+OUTPUTS = {
+    "snow_depth_baseline": "snow_depth_baseline_30m.tif",
+    "snow_depth_snodas": "snow_depth_snodas_30m.tif",
+    "snow_depth_modeled": "snow_depth_modeled_30m.tif",
+    "swe_baseline": "swe_baseline_30m.tif",
+    "snow_probability": "snow_probability_30m.tif",
+    "snow_binary": "snow_binary_30m.tif",
+    "model_drivers": "model_drivers_30m.tif",
+    "elevation_reference": "elevation_reference_30m.tif",
+}
 
 MODEL_VERSION = "snow-heuristic-v0"
 BINARY_THRESHOLD = 0.5
@@ -71,23 +88,34 @@ def run_snow_model(
     out_dir = runs_dir(region.processed_slug) / run_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    depth = _resample_to_dem(snow_depth_path, dem_path)
-    swe = _resample_to_dem(swe_path, dem_path, out_dir / "swe_baseline_30m.tif")
-    _write_like_dem(dem_path, out_dir / "snow_depth_snodas_30m.tif", depth, "float32", NODATA_FLOAT)
-    baseline_depth = _baseline_snow_depth(depth, swe, model_config)
-    _write_like_dem(dem_path, out_dir / "snow_depth_baseline_30m.tif", baseline_depth, "float32", NODATA_FLOAT)
-
-    terrain = _read_terrain(required)
-    modeled_depth, probability, drivers = _localize_snow_depth(depth, swe, terrain, model_config)
     binary_threshold = float(model_config["binary_threshold"])
-    binary = np.where(probability == NODATA_FLOAT, NODATA_BYTE, probability >= binary_threshold).astype(
-        "uint8"
+    static_inputs = {
+        key: {"path": str(path), "checksum_sha256": checksum_file(path)}
+        for key, path in required.items()
+    }
+    sources = [
+        _source_manifest(
+            "NOHRSC Snow Depth", snow_depth_path, retrieval_timestamp, source_timestamp, source_url
+        ),
+        _source_manifest(
+            "NOHRSC Snow Water Equivalent",
+            swe_path,
+            retrieval_timestamp,
+            source_timestamp,
+            source_url,
+        ),
+    ]
+    identity = cache_key(
+        "local-elevation-v1",
+        region.id,
+        model_config,
+        {key: value["checksum_sha256"] for key, value in static_inputs.items()},
+        [source["checksum_sha256"] for source in sources],
     )
-
-    _write_like_dem(dem_path, out_dir / "snow_depth_modeled_30m.tif", modeled_depth, "float32", NODATA_FLOAT)
-    _write_like_dem(dem_path, out_dir / "snow_probability_30m.tif", probability, "float32", NODATA_FLOAT)
-    _write_like_dem(dem_path, out_dir / "snow_binary_30m.tif", binary, "uint8", NODATA_BYTE)
-    _write_driver_bands(dem_path, out_dir / "model_drivers_30m.tif", drivers)
+    prefix = f"baseline/{region.id}/{identity}"
+    cached = source_mode == "nsidc-snodas-latest" and _restore_baseline(prefix, out_dir)
+    if not cached:
+        _calculate_baseline(required, snow_depth_path, swe_path, out_dir, model_config)
 
     manifest = {
         "region": region.id,
@@ -100,39 +128,34 @@ def run_snow_model(
         "model_config_version": model_config["version"],
         "model_config": model_config,
         "source_mode": source_mode,
-        "static_inputs": {
-            key: {"path": str(path), "checksum_sha256": checksum_file(path)}
-            for key, path in required.items()
-        },
-        "sources": [
-            _source_manifest("NOHRSC Snow Depth", snow_depth_path, retrieval_timestamp, source_timestamp, source_url),
-            _source_manifest("NOHRSC Snow Water Equivalent", swe_path, retrieval_timestamp, source_timestamp, source_url),
-        ],
+        "static_inputs": static_inputs,
+        "sources": sources,
+        "baseline_cache_hit": cached,
         "outputs": {
             name: {
                 "path": str(out_dir / filename),
                 "checksum_sha256": checksum_file(out_dir / filename),
                 "grid": raster_grid_signature(out_dir / filename),
             }
-            for name, filename in {
-                "snow_depth_baseline": "snow_depth_baseline_30m.tif",
-                "snow_depth_snodas": "snow_depth_snodas_30m.tif",
-                "snow_depth_modeled": "snow_depth_modeled_30m.tif",
-                "swe_baseline": "swe_baseline_30m.tif",
-                "snow_probability": "snow_probability_30m.tif",
-                "snow_binary": "snow_binary_30m.tif",
-                "model_drivers": "model_drivers_30m.tif",
-            }.items()
+            for name, filename in OUTPUTS.items()
         },
         "formula": {
             "depth_units": "centimeters",
             "baseline_depth": "max(SNODAS snow depth, SNODAS SWE * depth_to_swe_multiplier)",
             "modeled_depth": "baseline_depth * terrain_factor",
+            "elevation_reference": "mean terrain elevation per source snow cell, bilinearly interpolated",
             "terrain_factor": "bounded solar, aspect, elevation, and canopy adjustments from the saved model config",
             "probability": "max(configured modeled-depth and SWE probability ramps)",
         },
     }
-    (out_dir / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (out_dir / "run_manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    if not cached and source_mode == "nsidc-snodas-latest":
+        for filename in OUTPUTS.values():
+            store(f"{prefix}/{filename}", out_dir / filename)
+        # Publish the checksum index last so partial entries cannot be reused.
+        store(f"{prefix}/index.json", out_dir / "run_manifest.json")
     if promote:
         latest = {
             "run_id": run_id,
@@ -162,16 +185,41 @@ def download_latest_nohrsc(
 ) -> tuple[Path, Path, str, str]:
     del region, retrieval_timestamp
     archive_url, archive_date = _latest_snodas_archive_url()
-    out_dir = cache_dir() / "nohrsc_snodas" / archive_date
+    # Use the HTTP validator to distinguish corrections to the same daily archive.
+    validator = _archive_validator(archive_url)
+    identity = cache_key(archive_url, validator) if validator else uuid.uuid4().hex
+    out_dir = cache_dir() / "nohrsc_snodas" / archive_date / identity
     out_dir.mkdir(parents=True, exist_ok=True)
-    archive_path = out_dir / f"SNODAS_{archive_date}.tar"
-    if not archive_path.exists():
-        _download_file(archive_url, archive_path)
-    depth, swe = _extract_snodas_products(archive_path, out_dir)
-    source_timestamp = datetime.strptime(archive_date, "%Y%m%d").replace(
-        hour=6, tzinfo=UTC
-    ).isoformat().replace("+00:00", "Z")
+    depth = out_dir / "snow_depth_snodas.tif"
+    swe = out_dir / "swe_snodas.tif"
+    products = (depth, swe)
+    if validator:
+        for path in products:
+            if not path.exists():
+                restore(f"snodas/{identity}/{path.name}", path)
+    if not all(path.is_file() for path in products):
+        archive_path = out_dir / f"SNODAS_{archive_date}.tar"
+        if not archive_path.is_file():
+            _download_file(archive_url, archive_path)
+        depth, swe = _extract_snodas_products(archive_path, out_dir)
+        if validator:
+            for path in (depth, swe):
+                store(f"snodas/{identity}/{path.name}", path)
+    source_timestamp = (
+        datetime.strptime(archive_date, "%Y%m%d")
+        .replace(hour=6, tzinfo=UTC)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
     return depth, swe, source_timestamp, archive_url
+
+
+def _archive_validator(archive_url):
+    request = urllib.request.Request(archive_url, method="HEAD")
+    with urllib.request.urlopen(
+        request, timeout=120, context=ssl.create_default_context(cafile=certifi.where())
+    ) as response:
+        return response.headers.get("ETag") or response.headers.get("Last-Modified")
 
 
 def _latest_snodas_archive_url() -> tuple[str, str]:
@@ -201,12 +249,18 @@ def _list_links(url: str, pattern: str) -> list[str]:
 def _download_file(url: str, output_path: Path) -> Path:
     context = ssl.create_default_context(cafile=certifi.where())
     with urllib.request.urlopen(url, timeout=120, context=context) as response:
-        output_path.write_bytes(response.read())
+        temp = output_path.with_name(f".{uuid.uuid4().hex}.part")
+        with temp.open("wb") as stream:
+            while chunk := response.read(1024 * 1024):
+                stream.write(chunk)
+        temp.replace(output_path)
     return output_path
 
 
 def _extract_snodas_products(archive_path: Path, out_dir: Path) -> tuple[Path, Path]:
-    depth = _extract_snodas_product(archive_path, out_dir, SNODAS_DEPTH_CODE, "snow_depth_snodas.tif")
+    depth = _extract_snodas_product(
+        archive_path, out_dir, SNODAS_DEPTH_CODE, "snow_depth_snodas.tif"
+    )
     swe = _extract_snodas_product(archive_path, out_dir, SNODAS_SWE_CODE, "swe_snodas.tif")
     return depth, swe
 
@@ -239,7 +293,9 @@ def _extract_snodas_product(archive_path: Path, out_dir: Path, code: str, filena
         dat_file = archive.extractfile(dat_member)
         if txt_file is None or dat_file is None:
             raise ValueError(f"Unable to extract SNODAS product {code}")
-        header = _parse_snodas_header(gzip.decompress(txt_file.read()).decode("utf-8", errors="replace"))
+        header = _parse_snodas_header(
+            gzip.decompress(txt_file.read()).decode("utf-8", errors="replace")
+        )
         raw = gzip.decompress(dat_file.read())
 
     rows = int(header["Number of rows"])
@@ -266,8 +322,10 @@ def _extract_snodas_product(archive_path: Path, out_dir: Path, code: str, filena
         "nodata": NODATA_FLOAT,
         "compress": "deflate",
     }
-    with rasterio.open(output_path, "w", **profile) as dataset:
+    temp = output_path.with_name(f".{uuid.uuid4().hex}.tif")
+    with rasterio.open(temp, "w", **profile) as dataset:
         dataset.write(data, 1)
+    temp.replace(output_path)
     return output_path
 
 
@@ -281,37 +339,134 @@ def _parse_snodas_header(text: str) -> dict[str, str]:
     return header
 
 
-def _resample_to_dem(source_path: Path, dem_path: Path, output_path: Path | None = None) -> np.ndarray:
-    with rasterio.open(dem_path) as dem, rasterio.open(source_path) as source:
-        data = np.full((dem.height, dem.width), NODATA_FLOAT, dtype="float32")
+def _restore_baseline(prefix: str, out_dir: Path) -> bool:
+    index = out_dir / "cached_index.json"
+    if not restore(f"{prefix}/index.json", index):
+        return False
+    metadata = json.loads(index.read_text())
+    index.unlink()
+    for name, filename in OUTPUTS.items():
+        path = out_dir / filename
+        if not restore(f"{prefix}/{filename}", path):
+            return False
+        if checksum_file(path) != metadata["outputs"][name]["checksum_sha256"]:
+            return False
+    return True
+
+
+def _elevation_reference(dem, snow):
+    """Average only the portion of the source grid overlapping the model, plus a halo."""
+    bounds = transform_bounds(dem.crs, snow.crs, *dem.bounds, densify_pts=41)
+    extent = window_from_bounds(*bounds, transform=snow.transform)
+    col = max(0, int(np.floor(extent.col_off)) - 1)
+    row = max(0, int(np.floor(extent.row_off)) - 1)
+    right = min(snow.width, int(np.ceil(extent.col_off + extent.width)) + 1)
+    bottom = min(snow.height, int(np.ceil(extent.row_off + extent.height)) + 1)
+    if right <= col or bottom <= row:
+        raise ValueError("The snow grid does not overlap the model region")
+    window = Window(col, row, right - col, bottom - row)
+    mean = np.full((window.height, window.width), NODATA_FLOAT, dtype="float32")
+    transform = snow.window_transform(window)
+    reproject(
+        source=rasterio.band(dem, 1),
+        destination=mean,
+        dst_transform=transform,
+        dst_crs=snow.crs,
+        dst_nodata=NODATA_FLOAT,
+        resampling=Resampling.average,
+    )
+    return mean, transform, snow.crs
+
+
+def _calculate_baseline(required, depth_path, swe_path, out_dir, config):
+    with rasterio.open(required["dem"]) as dem, rasterio.open(depth_path) as snow:
+        profile = tiled_profile(dem.profile)
+        mean, mean_transform, mean_crs = _elevation_reference(dem, snow)
+
+    def calculate(window):
+        with ExitStack() as stack:
+            terrain = {
+                key: stack.enter_context(rasterio.open(path)).read(1, window=window)
+                for key, path in required.items()
+                if key != "dem"
+            }
+
+            def resample(path):
+                source = stack.enter_context(rasterio.open(path))
+                grid = stack.enter_context(
+                    WarpedVRT(
+                        source,
+                        crs=profile["crs"],
+                        transform=profile["transform"],
+                        width=profile["width"],
+                        height=profile["height"],
+                        resampling=Resampling.bilinear,
+                        nodata=NODATA_FLOAT,
+                    )
+                )
+                data = grid.read(1, window=window)
+                return np.where(np.isfinite(data) & (data > 0), data, 0).astype("float32")
+
+            depth, swe = resample(depth_path), resample(swe_path)
+        reference = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
         reproject(
-            source=rasterio.band(source, 1),
-            destination=data,
-            src_transform=source.transform,
-            src_crs=source.crs,
-            src_nodata=source.nodata,
-            dst_transform=dem.transform,
-            dst_crs=dem.crs,
+            source=mean,
+            destination=reference,
+            src_transform=mean_transform,
+            src_crs=mean_crs,
+            src_nodata=NODATA_FLOAT,
+            dst_transform=rasterio.windows.transform(window, profile["transform"]),
+            dst_crs=profile["crs"],
             dst_nodata=NODATA_FLOAT,
             resampling=Resampling.bilinear,
         )
-    data = np.where(np.isfinite(data) & (data != NODATA_FLOAT) & (data > 0), data, 0).astype("float32")
-    if output_path is not None:
-        _write_like_dem(dem_path, output_path, data, "float32", NODATA_FLOAT)
-    return data
+        # A missing coarse reference gives a neutral adjustment at the coverage edge.
+        reference = np.where(reference == NODATA_FLOAT, terrain["elevation"], reference)
+        terrain["elevation_reference"] = reference
+        modeled, probability, drivers = _localize_snow_depth(depth, swe, terrain, config)
+        binary = np.where(
+            probability == NODATA_FLOAT, NODATA_BYTE, probability >= config["binary_threshold"]
+        ).astype("uint8")
+        return {
+            "snow_depth_snodas": depth,
+            "swe_baseline": swe,
+            "snow_depth_baseline": _baseline_snow_depth(depth, swe, config),
+            "snow_depth_modeled": modeled,
+            "snow_probability": probability,
+            "snow_binary": binary,
+            "model_drivers": drivers,
+            "elevation_reference": reference,
+        }
+
+    with ExitStack() as stack:
+        outputs = {}
+        for name, filename in OUTPUTS.items():
+            binary = name == "snow_binary"
+            options = profile | {
+                "count": 6 if name == "model_drivers" else 1,
+                "dtype": "uint8" if binary else "float32",
+                "nodata": NODATA_BYTE if binary else NODATA_FLOAT,
+            }
+            outputs[name] = stack.enter_context(rasterio.open(out_dir / filename, "w", **options))
+
+        def write(window, result):
+            for name, array in result.items():
+                if name == "model_drivers":
+                    for band, (label, data) in enumerate(array.items(), 1):
+                        outputs[name].write(data, band, window=window)
+                        if window.row_off == window.col_off == 0:
+                            outputs[name].set_band_description(band, label)
+                else:
+                    outputs[name].write(array, 1, window=window)
+
+        process_tiles(profile["width"], profile["height"], calculate, write)
 
 
-def _baseline_snow_depth(depth: np.ndarray, swe: np.ndarray, config: dict[str, Any] | None = None) -> np.ndarray:
+def _baseline_snow_depth(
+    depth: np.ndarray, swe: np.ndarray, config: dict[str, Any] | None = None
+) -> np.ndarray:
     multiplier = float(config["depth_to_swe_multiplier"]) if config else 5.0
     return np.maximum(depth, swe * multiplier).astype("float32")
-
-
-def _read_terrain(paths: dict[str, Path]) -> dict[str, np.ndarray]:
-    terrain: dict[str, np.ndarray] = {}
-    for key, path in paths.items():
-        with rasterio.open(path) as dataset:
-            terrain[key] = dataset.read(1)
-    return terrain
 
 
 def _localize_snow_depth(
@@ -337,10 +492,9 @@ def _localize_snow_depth(
     aspect_factor = -(
         np.clip(terrain["southness"], 0, 1) * float(config["aspect_southness_max_reduction"])
     )
-    valid_elevation = terrain["elevation"] != NODATA_FLOAT
-    elevation_median = float(np.median(terrain["elevation"][valid_elevation])) if np.any(valid_elevation) else 0.0
     elevation_factor = np.clip(
-        (terrain["elevation"] - elevation_median) / 1000.0
+        (terrain["elevation"] - terrain["elevation_reference"])
+        / 1000.0
         * float(config["elevation_retention_per_1000m"]),
         -0.5,
         0.5,
@@ -359,7 +513,8 @@ def _localize_snow_depth(
     depth_ramp = config["depth_probability_ramp_cm"]
     swe_ramp = config["swe_probability_ramp_cm"]
     depth_probability = np.clip(
-        (modeled_depth - float(depth_ramp[0])) / max(float(depth_ramp[1]) - float(depth_ramp[0]), 0.001),
+        (modeled_depth - float(depth_ramp[0]))
+        / max(float(depth_ramp[1]) - float(depth_ramp[0]), 0.001),
         0,
         1,
     )
@@ -392,27 +547,12 @@ def _coarse_snowline(elevation: np.ndarray, baseline: np.ndarray, valid: np.ndar
     return 1500.0
 
 
-def _write_like_dem(dem_path: Path, output_path: Path, data: np.ndarray, dtype: str, nodata: float) -> None:
-    with rasterio.open(dem_path) as dem:
-        profile = dem.profile.copy()
-    profile.update(driver="GTiff", count=1, dtype=dtype, nodata=nodata, compress="deflate")
-    with rasterio.open(output_path, "w", **profile) as dataset:
-        dataset.write(data.astype(dtype), 1)
-
-
-def _write_driver_bands(dem_path: Path, output_path: Path, drivers: dict[str, np.ndarray]) -> None:
-    with rasterio.open(dem_path) as dem:
-        profile = dem.profile.copy()
-    profile.update(driver="GTiff", count=len(drivers), dtype="float32", nodata=NODATA_FLOAT, compress="deflate")
-    with rasterio.open(output_path, "w", **profile) as dataset:
-        for index, (name, data) in enumerate(drivers.items(), start=1):
-            dataset.write(data.astype("float32"), index)
-            dataset.set_band_description(index, name)
-
-
 def _source_manifest(
-    name: str, path: Path, retrieval_timestamp: str,
-    source_timestamp: str | None, source_url: str | None,
+    name: str,
+    path: Path,
+    retrieval_timestamp: str,
+    source_timestamp: str | None,
+    source_url: str | None,
 ) -> dict[str, Any]:
     return {
         "name": name,

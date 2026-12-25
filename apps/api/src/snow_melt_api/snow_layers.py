@@ -501,9 +501,13 @@ def admin_preview_tile_response(
             static_dir(data_root) / "canopy_30m.tif", dst_transform, Resampling.bilinear
         ),
     }
-    depth, _probability = _apply_current_config(
-        arrays, config, _elevation_median_m(str(static_dir(data_root)))
+    reference = run_dir / "elevation_reference_30m.tif"
+    elevation_reference = (
+        _tile_array(reference, dst_transform, Resampling.bilinear)
+        if reference.is_file()
+        else _elevation_median_m(str(static_dir(data_root)))
     )
+    depth, _probability = _apply_current_config(arrays, config, elevation_reference)
     rgba = colorize(depth, SNOW_SPECS["modeled_depth"])
     buffer = io.BytesIO()
     Image.fromarray(rgba, mode="RGBA").save(buffer, format="PNG")
@@ -553,10 +557,16 @@ def admin_preview_inspect(
         if math.isfinite(values["snow_depth"]) and math.isfinite(values["swe"])
         else float("nan")
     )
+    reference = run_dir / "elevation_reference_30m.tif"
+    elevation_reference = (
+        np_value(_sample(reference, lat, lon, cell)[0])
+        if reference.is_file()
+        else _elevation_median_m(str(static_dir(data_root)))
+    )
     depth, probability = _apply_current_config(
         {key: np_value(value) for key, value in values.items()},
         config,
-        _elevation_median_m(str(static_dir(data_root))),
+        elevation_reference,
     )
     depth_value = float(depth) if math.isfinite(float(depth)) else None
     probability_value = float(probability) if math.isfinite(float(probability)) else None
@@ -581,13 +591,13 @@ def np_value(value: float | None) -> float:
     return float("nan") if value is None else float(value)
 
 
-def _apply_current_config(arrays, config: dict[str, Any], elevation_median: float):
+def _apply_current_config(arrays, config: dict[str, Any], elevation_reference):
     import numpy as np
 
     baseline = np.maximum(
         arrays["snow_depth"], arrays["swe"] * float(config["depth_to_swe_multiplier"])
     )
-    valid = np.isfinite(baseline) & (baseline != NODATA_FLOAT)
+    valid = np.isfinite(baseline) & (baseline != NODATA_FLOAT) & np.isfinite(elevation_reference)
     for key in ("swe", "elevation", "northness", "southness", "solar", "canopy"):
         valid &= np.isfinite(arrays[key])
     solar_factor = -(np.clip(arrays["solar"], 0, 1) * float(config["solar_max_reduction"]))
@@ -595,7 +605,7 @@ def _apply_current_config(arrays, config: dict[str, Any], elevation_median: floa
         np.clip(arrays["southness"], 0, 1) * float(config["aspect_southness_max_reduction"])
     )
     elevation_factor = np.clip(
-        (arrays["elevation"] - elevation_median)
+        (arrays["elevation"] - elevation_reference)
         / 1000
         * float(config["elevation_retention_per_1000m"]),
         -0.5,

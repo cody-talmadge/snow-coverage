@@ -1,5 +1,7 @@
 # Mt. Hood snow model
 
+For the full processing sequence, production settings, and a worked PNW example, see [How the snow pipeline works](snow-pipeline.md).
+
 ## Current snow depth estimate
 
 The pipeline aligns daily [SNODAS snow depth and snow water equivalent](https://nsidc.org/data/g02158/versions/1) to a 30 m grid based on USGS 3DEP elevation data. It derives slope, aspect, and solar exposure from elevation and combines those layers with NLCD tree canopy. The [current model](../apps/pipeline/src/snow_melt_static/snow.py) applies bounded adjustments to estimate local differences in snow depth. The analysis grid is finer than the roughly 1 km SNODAS inputs.

@@ -144,11 +144,16 @@ def raster_grid_signature(path: Path) -> dict[str, object]:
 
 
 def raster_value_range(path: Path) -> tuple[float, float]:
+    minimum, maximum = float("inf"), float("-inf")
     with rasterio.open(path) as dataset:
-        data = dataset.read(1, masked=True)
-        if data.count() == 0:
-            return float("nan"), float("nan")
-        return float(data.min()), float(data.max())
+        for _, window in dataset.block_windows(1):
+            data = dataset.read(1, window=window, masked=True)
+            if data.count():
+                minimum = min(minimum, float(data.min()))
+                maximum = max(maximum, float(data.max()))
+    if minimum > maximum:
+        return float("nan"), float("nan")
+    return minimum, maximum
 
 
 def read_with_model_grid(source_path: Path, region: RegionConfig):

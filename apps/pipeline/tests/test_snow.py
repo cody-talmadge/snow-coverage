@@ -115,6 +115,7 @@ def test_download_records_archive_date_and_url(tmp_path: Path, monkeypatch) -> N
     archive_url = "https://example.org/SNODAS_20260426.tar"
     monkeypatch.setattr("snow_melt_static.snow._latest_snodas_archive_url", lambda: (archive_url, "20260426"))
     monkeypatch.setattr("snow_melt_static.snow.cache_dir", lambda: tmp_path)
+    monkeypatch.setattr("snow_melt_static.snow._archive_validator", lambda url: None)
     monkeypatch.setattr("snow_melt_static.snow._download_file", lambda url, path: path.touch())
     monkeypatch.setattr(
         "snow_melt_static.snow._extract_snodas_products",

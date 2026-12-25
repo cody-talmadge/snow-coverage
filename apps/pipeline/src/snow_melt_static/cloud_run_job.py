@@ -9,7 +9,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from google.api_core.exceptions import GoogleAPIError
+
 from snow_melt_static.forecast import publish_current_and_forecast
+from snow_melt_static.input_cache import expire_cloud_inputs
 from snow_melt_static.manifest import utc_now
 from snow_melt_static.model_config import load_forecast_config, load_model_config
 from snow_melt_static.paths import control_root
@@ -44,7 +47,7 @@ def _storage_bucket():
 
 
 def _acquire_lock(owner: str) -> bool:
-    from google.api_core.exceptions import GoogleAPIError, PreconditionFailed
+    from google.api_core.exceptions import PreconditionFailed
 
     blob = _storage_bucket().blob(LOCK_OBJECT)
     payload = {
@@ -72,8 +75,6 @@ def _acquire_lock(owner: str) -> bool:
 
 
 def _owns_lock(owner: str) -> bool:
-    from google.api_core.exceptions import GoogleAPIError
-
     blob = _storage_bucket().blob(LOCK_OBJECT)
     try:
         blob.reload()
@@ -83,8 +84,6 @@ def _owns_lock(owner: str) -> bool:
 
 
 def _release_lock(owner: str) -> None:
-    from google.api_core.exceptions import GoogleAPIError
-
     blob = _storage_bucket().blob(LOCK_OBJECT)
     try:
         blob.reload()
@@ -123,6 +122,12 @@ def _execute(job: dict[str, Any], *, owns_lock: bool) -> int:
     try:
         region_id = os.getenv("SNOW_MELT_REGION", "mt_hood").strip() or "mt_hood"
         publication = publish_current_and_forecast(load_region(region_id))
+        if job.get("job_type") == "scheduled_current_and_forecast":
+            # A cleanup failure must not invalidate a release already published.
+            try:
+                expire_cloud_inputs()
+            except (GoogleAPIError, OSError) as exc:
+                print(f"Pipeline cache cleanup failed: {exc}", flush=True)
         job.update({
             "status": "success",
             "finished_at": utc_now(),
