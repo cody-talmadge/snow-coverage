@@ -1148,35 +1148,36 @@ def _forecast_tile(depth, elevation, valid, melt_factor, steps, config, transfor
     melt_rate = float(config["temperature_index_melt_mm_swe_per_c_day"])
     previous_temperature = previous_reference = None
     previous_grid = None
+
+    def project(field, grid):
+        # Use the entire source grid so edge pixels can interpolate across tile boundaries.
+        result = np.full(elevation.shape, NODATA_FLOAT, dtype="float32")
+        reproject(
+            source=np.asarray(field, dtype="float32"),
+            destination=result,
+            src_transform=grid[0],
+            src_crs=grid[1],
+            src_nodata=NODATA_FLOAT,
+            dst_transform=transform,
+            dst_crs=crs,
+            dst_nodata=NODATA_FLOAT,
+            resampling=Resampling.bilinear,
+        )
+        return result
+
     for step in steps:
         grid = (step["weather_transform"], step["weather_crs"])
         temperature = step["temperature_c"]
         reference = step["weather_reference_elevation_m"]
 
-        def project(field):
-            # Use the entire source grid so edge pixels can interpolate across tile boundaries.
-            result = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
-            reproject(
-                source=np.asarray(field, dtype="float32"),
-                destination=result,
-                src_transform=grid[0],
-                src_crs=grid[1],
-                src_nodata=NODATA_FLOAT,
-                dst_transform=transform,
-                dst_crs=crs,
-                dst_nodata=NODATA_FLOAT,
-                resampling=Resampling.bilinear,
-            )
-            return result
-
         if reference is not previous_reference or grid != previous_grid:
-            reference_elevation = project(reference)
+            reference_elevation = project(reference, grid)
         if (
             temperature is not previous_temperature
             or reference is not previous_reference
             or grid != previous_grid
         ):
-            projected = project(temperature)
+            projected = project(temperature, grid)
             weather_valid = (
                 valid
                 & np.isfinite(projected)
@@ -1192,7 +1193,7 @@ def _forecast_tile(depth, elevation, valid, melt_factor, steps, config, transfor
             previous_temperature, previous_reference, previous_grid = temperature, reference, grid
 
         if not step.get("dry", False):
-            precip = project(step["precipitation_mm"])
+            precip = project(step["precipitation_mm"], grid)
             snowfall = np.where(
                 (local_temperature <= 0)
                 & (local_temperature != NODATA_FLOAT)

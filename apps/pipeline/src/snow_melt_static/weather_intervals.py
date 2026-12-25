@@ -6,10 +6,11 @@ accumulations are apportioned uniformly when a source boundary splits a period.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import pairwise
-from typing import Any, Callable
+from typing import Any
 
 
 @dataclass(frozen=True)
