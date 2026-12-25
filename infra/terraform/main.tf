@@ -157,6 +157,11 @@ resource "google_cloud_run_v2_job" "admin" {
   name       = local.admin_job_name
   location   = var.region
 
+  # Cloud Run records the tool that last updated the job. Match the API service.
+  lifecycle {
+    ignore_changes = [client, client_version]
+  }
+
   template {
     task_count  = 1
     parallelism = 1
@@ -255,6 +260,11 @@ resource "google_cloud_run_v2_job" "scheduled" {
   depends_on = [google_project_service.required]
   name       = local.cron_job_name
   location   = var.region
+
+  # Cloud Run records the tool that last updated the job. Match the API service.
+  lifecycle {
+    ignore_changes = [client, client_version]
+  }
 
   template {
     task_count  = 1
