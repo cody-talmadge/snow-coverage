@@ -84,6 +84,8 @@ For each interval, the [forecast loop](../apps/pipeline/src/snow_melt_static/for
 
 The starting model and forecast use 512 × 512 tiles. Each forecast tile advances through the complete weather sequence. A single writer assembles the tiles into the output rasters. The default of two parallel tiles matches the two CPUs in the scheduled worker. Set `SNOW_MELT_TILE_WORKERS` to 1–4 to change the concurrency. Weather inputs and their reference grids are shared. Interpolation uses the full source grid so neighboring pixels are available at tile edges.
 
+For north-up grids in the same CRS, weather interpolation caches one-dimensional source indices and float32 weights per tile and weather grid. It interpolates horizontally on the coarse weather rows first, then vertically onto the terrain cells. Each field's coarse footprint is checked for missing or nonfinite values; incomplete footprints, source edges, rotated grids, CRS changes, and downsampling use GDAL. The tile also caches up to four elevation corrections and reuses snow and melt buffers, copying each emitted frame so later steps cannot change it. See the [kernel experiments](weather-kernel-experiments.md) for timing and precision measurements.
+
 The worker calculates local temperature as `weather temperature − lapse rate × (cell elevation − reference elevation) / 1000`, with elevations in meters. A cell 500 m above the reference is 5°C cooler under the example settings.
 
 | Condition | Depth change in centimeters |

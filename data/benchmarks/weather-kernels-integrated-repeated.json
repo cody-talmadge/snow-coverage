@@ -1,0 +1,33 @@
+{
+  "platform": "macOS-14.6.1-arm64-arm-64bit",
+  "numpy_version": "2.4.1",
+  "rasterio_version": "1.5.0",
+  "gdal_version": "3.12.1",
+  "baseline_ref": "8ed4b5d",
+  "source_sha256": "6b60f7c954b737ff1e10cdb39efa7b9acfd0b670e584a251b9a74e4aa23c40a1",
+  "size": 512,
+  "steps": 239,
+  "scenario": "repeated",
+  "results": {
+    "gdal": {
+      "median_seconds": 1.972280791029334,
+      "max_depth_error_cm": 0.0,
+      "samples": [
+        1.9770532079855911,
+        1.921864749980159,
+        1.972280791029334
+      ],
+      "speedup": 1.0
+    },
+    "working_tree": {
+      "median_seconds": 0.33732824999606237,
+      "max_depth_error_cm": 3.0484237670898438,
+      "samples": [
+        0.3347184169688262,
+        0.33792691701091826,
+        0.33732824999606237
+      ],
+      "speedup": 5.846770292889364
+    }
+  }
+}
