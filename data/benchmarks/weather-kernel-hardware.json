@@ -1,0 +1,7 @@
+{
+  "numpy_version": "2.4.1",
+  "torch_version": "2.6.0",
+  "cuda_available": false,
+  "mps_available": false,
+  "numba_error": "Numba needs NumPy 2.2 or less. Got NumPy 2.4."
+}

@@ -1141,74 +1141,133 @@ def _write_forecast_frames(
     return records
 
 
+def _bilinear_plan(source_shape, st, sc, target_shape, tt, tc):
+    """Cache 1D source indices and weights for supported north-up upsampling."""
+    if sc != tc or st.b or st.d or tt.b or tt.d:
+        return None
+    if st.a <= 0 or st.e >= 0 or tt.a <= 0 or tt.e >= 0:
+        return None
+    # Fast path only for upsampling. GDAL's downsampling filter is different.
+    if abs(tt.a) > abs(st.a) or abs(tt.e) > abs(st.e):
+        return None
+    cols = (tt.c + (np.arange(target_shape[1]) + 0.5) * tt.a - st.c) / st.a - 0.5
+    rows = (tt.f + (np.arange(target_shape[0]) + 0.5) * tt.e - st.f) / st.e - 0.5
+    left, top = np.floor(cols).astype("intp"), np.floor(rows).astype("intp")
+    if left.min() < 0 or top.min() < 0:
+        return None
+    if left.max() + 1 >= source_shape[1] or top.max() + 1 >= source_shape[0]:
+        return None
+    return (
+        left,
+        top,
+        (cols - left).astype("float32"),
+        (rows - top).astype("float32"),
+    )
+
+
+def _apply_bilinear_plan(field, plan):
+    """Interpolate coarse rows first, then expand vertically onto the tile."""
+    field = np.asarray(field, dtype="float32")
+    left, top, fx, fy = plan
+    r0, r1, c0, c1 = top.min(), top.max() + 2, left.min(), left.max() + 2
+    # Validate the small coarse-grid footprint, rather than four 30 m gathers.
+    footprint = field[r0:r1, c0:c1]
+    if np.any(~np.isfinite(footprint) | (footprint == NODATA_FLOAT)):
+        return None
+    row_strip = field[r0:r1]
+    horizontal = row_strip[:, left] * (1 - fx) + row_strip[:, left + 1] * fx
+    result = horizontal[top - r0] * (1 - fy[:, None]) + horizontal[top + 1 - r0] * fy[:, None]
+    return result.astype("float32", copy=False)
+
+
 def _forecast_tile(depth, elevation, valid, melt_factor, steps, config, transform, crs):
     frames = [depth]
+    depth = depth.copy()
     ratio = float(config["snow_to_liquid_ratio"])
     lapse = float(config["lapse_rate_c_per_km"])
     melt_rate = float(config["temperature_index_melt_mm_swe_per_c_day"])
-    previous_temperature = previous_reference = None
-    previous_grid = None
+    plans, corrections = {}, {}
+    previous_key = None
+    scratch = np.empty_like(depth)
 
-    def project(field, grid):
-        # Use the entire source grid so edge pixels can interpolate across tile boundaries.
-        result = np.full(elevation.shape, NODATA_FLOAT, dtype="float32")
-        reproject(
-            source=np.asarray(field, dtype="float32"),
-            destination=result,
-            src_transform=grid[0],
-            src_crs=grid[1],
-            src_nodata=NODATA_FLOAT,
-            dst_transform=transform,
-            dst_crs=crs,
-            dst_nodata=NODATA_FLOAT,
-            resampling=Resampling.bilinear,
-        )
+    def project(field, grid, plan):
+        result = _apply_bilinear_plan(field, plan) if plan is not None else None
+        if result is None:
+            # Preserve GDAL's behavior at source edges and incomplete footprints.
+            result = np.full(elevation.shape, NODATA_FLOAT, dtype="float32")
+            reproject(
+                source=np.asarray(field, dtype="float32"),
+                destination=result,
+                src_transform=grid[0],
+                src_crs=grid[1],
+                src_nodata=NODATA_FLOAT,
+                dst_transform=transform,
+                dst_crs=crs,
+                dst_nodata=NODATA_FLOAT,
+                resampling=Resampling.bilinear,
+            )
         return result
 
     for step in steps:
         grid = (step["weather_transform"], step["weather_crs"])
         temperature = step["temperature_c"]
         reference = step["weather_reference_elevation_m"]
-
-        if reference is not previous_reference or grid != previous_grid:
-            reference_elevation = project(reference, grid)
-        if (
-            temperature is not previous_temperature
-            or reference is not previous_reference
-            or grid != previous_grid
-        ):
-            projected = project(temperature, grid)
+        grid_key = (temperature.shape, tuple(grid[0]), str(grid[1]))
+        if grid_key not in plans:
+            plans[grid_key] = _bilinear_plan(
+                temperature.shape, grid[0], grid[1], elevation.shape, transform, crs
+            )
+        plan = plans[grid_key]
+        key = (id(temperature), id(reference), grid_key)
+        if key != previous_key:
+            correction_key = (id(reference), grid_key)
+            if correction_key not in corrections:
+                reference_elevation = project(reference, grid, plan)
+                reference_valid = (
+                    valid
+                    & np.isfinite(elevation)
+                    & np.isfinite(reference_elevation)
+                    & (reference_elevation != NODATA_FLOAT)
+                )
+                # Bound memory even when each interval has its own reference field.
+                if len(corrections) >= 4:
+                    corrections.pop(next(iter(corrections)))
+                corrections[correction_key] = (
+                    lapse * (elevation - reference_elevation) / 1000,
+                    reference_valid,
+                )
+            correction, reference_valid = corrections[correction_key]
+            local_temperature = project(temperature, grid, plan)
             weather_valid = (
-                valid
-                & np.isfinite(projected)
-                & (projected != NODATA_FLOAT)
-                & np.isfinite(reference_elevation)
-                & (reference_elevation != NODATA_FLOAT)
-                & np.isfinite(elevation)
+                reference_valid
+                & np.isfinite(local_temperature)
+                & (local_temperature != NODATA_FLOAT)
             )
-            local_temperature = np.full(depth.shape, NODATA_FLOAT, dtype="float32")
-            local_temperature[weather_valid] = projected[weather_valid] - (
-                lapse * (elevation[weather_valid] - reference_elevation[weather_valid]) / 1000
-            )
-            previous_temperature, previous_reference, previous_grid = temperature, reference, grid
+            local_temperature -= correction
+            local_temperature[~weather_valid] = NODATA_FLOAT
+            previous_key = key
 
         if not step.get("dry", False):
-            precip = project(step["precipitation_mm"], grid)
-            snowfall = np.where(
+            precip = project(step["precipitation_mm"], grid, plan)
+            np.divide(precip, 10, out=scratch)
+            np.multiply(scratch, ratio, out=scratch)
+            snow = (
                 (local_temperature <= 0)
                 & (local_temperature != NODATA_FLOAT)
-                & (precip != NODATA_FLOAT),
-                precip / 10 * ratio,
-                0,
+                & (precip != NODATA_FLOAT)
             )
-            depth = depth + snowfall
-        days = float(step["duration_hours"]) / 24
-        melt = np.maximum(local_temperature, 0) * melt_rate * melt_factor * days / 10
-        depth = np.where(valid, np.clip(depth - melt * ratio, 0, 1000), NODATA_FLOAT).astype(
-            "float32"
-        )
+            np.add(depth, scratch, out=depth, where=snow)
+        np.maximum(local_temperature, 0, out=scratch)
+        scratch *= melt_rate
+        scratch *= melt_factor
+        scratch *= float(step["duration_hours"]) / 24
+        scratch /= 10
+        scratch *= ratio
+        depth -= scratch
+        np.clip(depth, 0, 1000, out=depth)
+        depth[~valid] = NODATA_FLOAT
         if step.get("emit_frame", True):
-            frames.append(depth)
+            frames.append(depth.copy())
     return frames
 
 

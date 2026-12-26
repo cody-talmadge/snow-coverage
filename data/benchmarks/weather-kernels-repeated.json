@@ -1,0 +1,47 @@
+{
+  "size": 512,
+  "steps": 239,
+  "scenario": "repeated",
+  "results": {
+    "gdal": {
+      "median_seconds": 1.8803526669798885,
+      "max_depth_error_cm": 0.0,
+      "samples": [
+        1.8585627080174163,
+        1.88412995802355,
+        1.8803526669798885
+      ],
+      "speedup": 1.0
+    },
+    "separable_precise_buffers": {
+      "median_seconds": 0.3964636670134496,
+      "max_depth_error_cm": 1.52587890625e-05,
+      "samples": [
+        0.38730933400802314,
+        0.40129412498208694,
+        0.3964636670134496
+      ],
+      "speedup": 4.742812074419167
+    },
+    "native_fused_cpu_precise": {
+      "median_seconds": 0.23858691699570045,
+      "max_depth_error_cm": 1.52587890625e-05,
+      "samples": [
+        0.24140991698368452,
+        0.23858691699570045,
+        0.2385701250168495
+      ],
+      "speedup": 7.8812061057554725
+    }
+  },
+  "temperature_accuracy": {
+    "separable": {
+      "max_temperature_error_c": 4.291534423828125e-06,
+      "freezing_decision_changes": 6
+    },
+    "separable_float64_weights": {
+      "max_temperature_error_c": 9.5367431640625e-07,
+      "freezing_decision_changes": 0
+    }
+  }
+}
