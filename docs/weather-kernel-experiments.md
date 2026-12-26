@@ -21,7 +21,9 @@ would be done when building an image rather than for each tile.
 | C: one cell's entire sequence, float64 weights | 0.349 | 9.50× | 0.0000043 cm |
 | C: one cell's entire sequence, float32 weights | 0.319 | 10.40× | 1.49 cm |
 
-Source: [paired timings and worker throughput](../data/benchmarks/weather-kernels-parallel.json).
+Only the three integrated comparison reports are retained in the repository.
+Exploratory results are summarized here; use the benchmark scripts to collect
+fresh raw samples when needed.
 
 The host is macOS 14.6.1 on ARM64 with 11 logical CPUs. It is not the Linux amd64
 Cloud Run worker. The fixtures use random coarse weather fields on a 64 × 64
@@ -88,7 +90,6 @@ Sources: [integrated unique weather](../data/benchmarks/weather-kernels-integrat
    two, and four threads. Native code runs through `ctypes`, which releases the
    Python GIL during the call.
 
-Staged results: [initial variants](../data/benchmarks/weather-kernels-unique-native.json).
 Ratios in this section are paired with the GDAL baseline measured in each run;
 they are not additional gains to multiply together.
 
@@ -117,13 +118,6 @@ snow-depth error at the freezing threshold.
 | Temperature reused for three steps | 5.68× | 8.78× |
 | New reference elevation each step | 9.30× | 11.26× |
 
-Sources: [unique weather](../data/benchmarks/weather-kernels-fast-unique.json),
-[reused temperature](../data/benchmarks/weather-kernels-fast-repeated.json),
-[changing reference](../data/benchmarks/weather-kernels-fast-changing_reference.json).
-Direct temperature diagnostics are stored in
-[unique precision](../data/benchmarks/weather-kernels-precise.json),
-[reused-temperature precision](../data/benchmarks/weather-kernels-repeated.json),
-and [changing-reference precision](../data/benchmarks/weather-kernels-changing_reference.json).
 
 ## Fallbacks and correctness checks
 
@@ -181,10 +175,7 @@ Larger tiles did not improve normalized compute time for the optimized kernels:
 The four 256² tiles used for normalization were timed independently, and the
 source footprint grows with tile size. These figures exclude the extra file
 reads and scheduling needed for more tiles. Keep the existing 512² size for the
-NumPy candidate; these results do not support increasing it. Sources:
-[256² tiles](../data/benchmarks/weather-kernels-size-256.json),
-[512² tiles](../data/benchmarks/weather-kernels-parallel.json),
-[1024² tiles](../data/benchmarks/weather-kernels-size-1024.json).
+NumPy candidate; these results do not support increasing it.
 
 ## Reproduce
 
@@ -201,7 +192,9 @@ python3 scripts/benchmark_weather_kernels.py --native --parallel --variants sepa
 python3 scripts/check_weather_kernels.py
 ```
 
-Use `--output path.json` to retain samples and `--size` to change tile dimensions.
+Use `--output data/cache/benchmarks/run.json` to retain local samples and
+`--size` to change tile dimensions. Generated benchmark reports are ignored by
+Git except for the three retained integrated comparisons.
 Source dimensions and spacing remain fixed; the source must still cover the
 chosen tile. The baseline commit is pinned by default and can be changed with
 `--baseline-ref`.
@@ -222,4 +215,4 @@ the requested speedup on supported synthetic tiles.
 
 The installed PyTorch reports both CUDA and MPS unavailable. Numba cannot import
 with the installed NumPy 2.4.1 because it requires NumPy 2.2 or earlier, so no
-Numba timing is claimed. See the [capability check](../data/benchmarks/weather-kernel-hardware.json).
+Numba timing is claimed.

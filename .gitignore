@@ -37,3 +37,9 @@ infra/terraform/*.auto.tfvars
 gha-creds-*.json
 *.tfplan
 deployment-plan.json
+
+# Retain only the integrated pipeline benchmark evidence.
+data/benchmarks/*
+!data/benchmarks/weather-kernels-integrated-unique.json
+!data/benchmarks/weather-kernels-integrated-repeated.json
+!data/benchmarks/weather-kernels-integrated-nodata.json

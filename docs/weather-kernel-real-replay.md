@@ -76,7 +76,7 @@ the timed tile calls.
 ```sh
 python3 scripts/benchmark_real_weather.py weather-replay.npz \
   --repeats 3 --accuracy \
-  --output data/benchmarks/weather-kernels-real.json
+  --output data/cache/benchmarks/weather-kernels-real.json
 ```
 
 When running outside Git, export the original source from commit `8ed4b5d` and
